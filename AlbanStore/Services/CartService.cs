@@ -27,7 +27,7 @@ public class CartService(ProtectedLocalStorage storage)
     public int Count => items.Sum(i => i.Quantity);
     public decimal Total => items.Sum(i => i.Price * i.Quantity);
 
-    /// <summary>Must be called after the first render (JS interop is not available while prerendering).</summary>
+    /// <summary>Must be called after the first render (JS interop is not available while prerendering).</summary>ds
     public async Task EnsureLoadedAsync()
     {
         if (loaded) return;
