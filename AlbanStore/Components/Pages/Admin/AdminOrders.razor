@@ -7,8 +7,32 @@
 
 <PageTitle>الطلبات</PageTitle>
 
+@if (!isOwner)
+{
+    <div class="alert @(string.IsNullOrEmpty(managed) ? "alert-warning" : "alert-info") py-2">
+        @if (string.IsNullOrEmpty(managed))
+        {
+            <span>لم يتم إسناد محافظة لحسابك بعد، لذلك لا تظهر لك أي طلبات. تواصل مع المالك.</span>
+        }
+        else
+        {
+            <span>📍 تظهر لك فقط طلبات محافظة <b>@managed</b>.</span>
+        }
+    </div>
+}
+
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <h1 class="h3 fw-bold m-0">📦 الطلبات</h1>
+    @if (isOwner)
+    {
+        <select class="form-select form-select-sm" style="max-width:200px" value="@(govFilter ?? "")" @onchange="SetGovFilter">
+            <option value="">كل المحافظات</option>
+            @foreach (var g in Governorates.All)
+            {
+                <option value="@g">@g</option>
+            }
+        </select>
+    }
     <div class="btn-group flex-wrap">
         <button class="btn btn-sm @(filter is null ? "btn-brand" : "btn-outline-secondary")" @onclick="() => SetFilter(null)">الكل</button>
         @foreach (var s in Enum.GetValues<OrderStatus>())
@@ -23,7 +47,7 @@
     <div class="table-responsive">
         <table class="table align-middle m-0">
             <thead>
-                <tr><th>#</th><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr>
+                <tr><th>#</th><th>العميل</th><th>الهاتف</th><th>المحافظة / العنوان</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr>
             </thead>
             <tbody>
                 @if (orders.Count == 0)
@@ -36,7 +60,7 @@
                         <td><a href="@($"/admin/orders/{o.Id}")">#@o.Id</a><div class="small text-muted">@o.CreatedAt.Local()</div></td>
                         <td>@o.CustomerName</td>
                         <td><a dir="ltr" href="tel:@o.Phone">@o.Phone</a></td>
-                        <td class="small" style="max-width:220px">@o.Address</td>
+                        <td class="small" style="max-width:220px"><span class="badge bg-secondary">@o.Governorate</span> @o.Address</td>
                         <td class="small">@string.Join("، ", o.Items.Select(i => $"{i.ProductName} ×{i.Quantity}"))</td>
                         <td class="fw-bold">@Store.Money(o.Total)</td>
                         <td><span class="badge @o.Status.Badge()">@o.Status.Label()</span></td>
@@ -64,12 +88,15 @@
     [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
     private List<Order> orders = [];
     private OrderStatus? filter;
-    private bool busy;
+    private string? govFilter, managed;
+    private bool busy, isOwner;
     private string staffId = "";
 
     protected override async Task OnInitializedAsync()
     {
-        staffId = (await AuthState).User.Id()!;
+        var user = (await AuthState).User;
+        staffId = user.Id()!;
+        isOwner = user.IsOwner();
         if (Enum.TryParse<OrderStatus>(StatusQuery, out var s)) filter = s;
         await Load();
         Live.OrderChanged += OnChanged;
@@ -84,15 +111,25 @@
     private async Task Load()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var q = db.Orders.AsNoTracking().Include(o => o.Items).AsQueryable();
+        managed = isOwner ? null : await db.ManagedGovernorateAsync(staffId);
+        // Owner sees every order; a manager only the orders of their own governorate.
+        var q = db.Orders.AsNoTracking().Include(o => o.Items).VisibleTo(isOwner, managed);
         if (filter is not null) q = q.Where(o => o.Status == filter);
+        if (isOwner && !string.IsNullOrEmpty(govFilter)) q = q.Where(o => o.Governorate == govFilter);
         orders = await q.OrderByDescending(o => o.CreatedAt).Take(200).ToListAsync();
+    }
+
+    private async Task SetGovFilter(ChangeEventArgs e)
+    {
+        govFilter = e.Value?.ToString();
+        await Load();
     }
 
     private async Task Set(int id, OrderStatus status)
     {
         busy = true;
         try { await Orders.SetStatusAsync(id, status, staffId); }
+        catch (UnauthorizedAccessException) { await Load(); }   // governorate changed while the page was open
         finally { busy = false; }
     }
 

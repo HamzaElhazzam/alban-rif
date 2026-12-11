@@ -25,7 +25,6 @@
                     <NavLink href="/admin/customers">👥 العملاء والنقاط</NavLink>
                     <NavLink href="/admin/products">🧈 المنتجات</NavLink>
                     <NavLink href="/admin/staff">🛡️ الفريق والأدوار</NavLink>
-                    <NavLink href="/admin/codes">🔐 أكواد التحقق</NavLink>
                 }
                 <a href="/">🏪 عرض المتجر</a>
             </nav>
@@ -78,7 +77,8 @@
     private async Task LoadCounters()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        pendingOrders = await db.Orders.CountAsync(o => o.Status == OrderStatus.Pending);
+        var managed = isOwner || userId is null ? null : await db.ManagedGovernorateAsync(userId);
+        pendingOrders = await db.Orders.VisibleTo(isOwner, managed).CountAsync(o => o.Status == OrderStatus.Pending);
         openTickets = isOwner
             ? await db.Tickets.CountAsync(t => t.Status == TicketStatus.Open)
             : await db.Tickets.CountAsync(t => t.Status == TicketStatus.Assigned && t.AssignedToId == userId);

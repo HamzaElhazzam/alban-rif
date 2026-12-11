@@ -24,7 +24,7 @@ public static class DbSeeder
 
         var accounts = config.GetSection("SeedAccounts");
         await EnsureUserAsync(userManager, accounts["OwnerEmail"], accounts["OwnerPassword"], "صاحب المتجر", "0600000001", Roles.Owner);
-        await EnsureUserAsync(userManager, accounts["ManagerEmail"], accounts["ManagerPassword"], "مدير خدمة العملاء", "0600000002", Roles.Manager);
+        await EnsureUserAsync(userManager, accounts["ManagerEmail"], accounts["ManagerPassword"], "مدير القاهرة", "0600000002", Roles.Manager, managedGovernorate: "القاهرة");
         await EnsureUserAsync(userManager, accounts["CustomerEmail"], accounts["CustomerPassword"], "عميل تجريبي", "0600000003", Roles.Customer);
 
         if (!await db.Categories.AnyAsync())
@@ -66,11 +66,6 @@ public static class DbSeeder
                 new Review { AuthorName = "نادية", Content = "السمن البلدي رائع، سأطلب مرة أخرى 🌿" }
             );
             await db.SaveChangesAsync();
-
-            var firstProduct = await db.Products.OrderBy(p => p.Id).FirstAsync();
-            for (var i = 1; i <= 5; i++)
-                db.VerificationCodes.Add(new VerificationCode { Code = $"ALB-{1000 + i}", ProductId = firstProduct.Id });
-            await db.SaveChangesAsync();
         }
     }
 
@@ -82,7 +77,7 @@ public static class DbSeeder
     };
 
     private static async Task EnsureUserAsync(UserManager<ApplicationUser> userManager, string? email, string? password,
-        string fullName, string phone, string role)
+        string fullName, string phone, string role, string? managedGovernorate = null)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password)) return;
         var user = await userManager.FindByEmailAsync(email);
@@ -91,7 +86,8 @@ public static class DbSeeder
             user = new ApplicationUser
             {
                 UserName = email, Email = email, EmailConfirmed = true,
-                FullName = fullName, PhoneNumber = phone
+                FullName = fullName, PhoneNumber = phone,
+                ManagedGovernorate = managedGovernorate   // only on first creation; the owner changes it later
             };
             var result = await userManager.CreateAsync(user, password);
             if (!result.Succeeded)

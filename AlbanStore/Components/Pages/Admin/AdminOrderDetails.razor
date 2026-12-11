@@ -24,6 +24,7 @@ else
                 <h2 class="h6 fw-bold">معلومات العميل</h2>
                 <div><span class="text-muted">الاسم:</span> @order.CustomerName</div>
                 <div><span class="text-muted">الهاتف:</span> <a dir="ltr" href="tel:@order.Phone">@order.Phone</a></div>
+                <div><span class="text-muted">المحافظة:</span> <span class="badge bg-secondary">@order.Governorate</span></div>
                 <div><span class="text-muted">العنوان:</span> @order.Address</div>
                 @if (!string.IsNullOrEmpty(order.Notes)) { <div><span class="text-muted">ملاحظات:</span> @order.Notes</div> }
                 <div><span class="text-muted">الحساب:</span> @order.User?.Email — ⭐ @order.User?.Points نقطة</div>
@@ -69,10 +70,13 @@ else
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
     private Order? order;
     private string staffId = "";
+    private bool isOwner;
 
     protected override async Task OnInitializedAsync()
     {
-        staffId = (await AuthState).User.Id()!;
+        var user = (await AuthState).User;
+        staffId = user.Id()!;
+        isOwner = user.IsOwner();
         Live.OrderChanged += OnChanged;
     }
 
@@ -81,15 +85,22 @@ else
     private async Task Load()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
+        var managed = isOwner ? null : await db.ManagedGovernorateAsync(staffId);
+        // A manager opening an order of another governorate gets "not found".
         order = await db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.User)
+            .VisibleTo(isOwner, managed)
             .FirstOrDefaultAsync(o => o.Id == Id);
     }
 
-    private Task Set(OrderStatus s) => Orders.SetStatusAsync(Id, s, staffId);
+    private async Task Set(OrderStatus s)
+    {
+        try { await Orders.SetStatusAsync(Id, s, staffId); }
+        catch (UnauthorizedAccessException) { await Load(); }
+    }
 
     private async Task OnChanged(int id)
     {
-        if (id != Id) return;
+        if (id != Id && id != 0) return;   // 0 = a manager's governorate changed: re-check access
         await InvokeAsync(async () => { await Load(); StateHasChanged(); });
     }
 

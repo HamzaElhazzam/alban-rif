@@ -32,9 +32,11 @@ Bach tbddl serveur SQL: `appsettings.json` → `ConnectionStrings:DefaultConnect
 
 ## Les rôles
 
-- **Owner**: kolchi — commandes, affectation dyal tickets, points, récompenses, produits, équipe, codes.
-- **Manager**: confirmer les commandes + chat m3a clients f tickets li t-affectaw lih.
-- **Customer**: chra (b login), points, notifications, tickets.
+- **Owner**: kolchi — kol les commandes mn ga3 l-mohafadat, affectation dyal tickets, points, récompenses, produits, équipe (w ykhtar l-mohafada dyal kol manager).
+- **Manager**: mklef b **mohafada wa7da** (kaykhtarha l-Owner f `/admin/staff`). Kayched w kay-confirmi ghir les commandes dyal dik l-mohafada + chat m3a clients f tickets li t-affectaw lih. Bla mohafada = ma kayban lih walou.
+- **Customer**: chra (b login) w khtiar l-mohafada f checkout, points, notifications, tickets.
+
+L-commande kat-mchi automatiquement l manager dyal l-mohafada li khtar l-client (`Order.Governorate` = `ApplicationUser.ManagedGovernorate`).
 
 ## Kifach khdam l-real-time
 

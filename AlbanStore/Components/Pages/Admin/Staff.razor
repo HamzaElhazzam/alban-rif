@@ -3,13 +3,14 @@
 @using Microsoft.AspNetCore.Identity
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IServiceScopeFactory ScopeFactory
+@inject LiveEvents Live
 
 <PageTitle>الفريق والأدوار</PageTitle>
 
 <h1 class="h3 fw-bold mb-1">🛡️ الفريق والأدوار</h1>
 <p class="text-muted">
-    <b>المالك</b>: كل الصلاحيات (الطلبات، التذاكر وإسنادها، النقاط، المنتجات، الفريق).
-    <b>المدير</b>: تأكيد الطلبات والرد على التذاكر المسندة إليه.
+    <b>المالك</b>: كل الصلاحيات (كل الطلبات من كل المحافظات، التذاكر وإسنادها، النقاط، المنتجات، الفريق).
+    <b>المدير</b>: يرى ويؤكد فقط طلبات <u>المحافظة المسندة إليه</u>، ويرد على التذاكر المسندة إليه.
     <b>العميل</b>: الشراء، النقاط، فتح التذاكر.
 </p>
 
@@ -17,7 +18,7 @@
     <div class="col-lg-7">
         <div class="card-soft p-0">
             <table class="table align-middle m-0">
-                <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th></th></tr></thead>
+                <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>المحافظة المسندة</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var s in staff)
                     {
@@ -25,6 +26,23 @@
                             <td class="fw-bold">@s.FullName</td>
                             <td>@s.Email</td>
                             <td><span class="badge @(s.Role == Roles.Owner ? "bg-dark" : "bg-success")">@(s.Role == Roles.Owner ? "مالك" : "مدير")</span></td>
+                            <td style="min-width:170px">
+                                @if (s.Role == Roles.Manager)
+                                {
+                                    <select class="form-select form-select-sm" value="@(s.ManagedGovernorate ?? "")"
+                                            @onchange="e => SetGovernorate(s.Id, e.Value?.ToString())">
+                                        <option value="">— بدون محافظة —</option>
+                                        @foreach (var g in Governorates.All)
+                                        {
+                                            <option value="@g">@g</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">كل المحافظات</span>
+                                }
+                            </td>
                             <td>
                                 @if (s.Role == Roles.Manager)
                                 {
@@ -44,6 +62,13 @@
             <input class="form-control mb-2" dir="ltr" placeholder="email@example.com" @bind="email" />
             <input class="form-control mb-2" dir="ltr" placeholder="رقم الهاتف" @bind="phone" />
             <input class="form-control mb-2" dir="ltr" type="password" placeholder="كلمة المرور (6 أحرف على الأقل)" @bind="password" />
+            <select class="form-select mb-2" @bind="newGovernorate">
+                <option value="">المحافظة المسندة للمدير</option>
+                @foreach (var g in Governorates.All)
+                {
+                    <option value="@g">@g</option>
+                }
+            </select>
             <button class="btn btn-brand" @onclick="CreateManager">إنشاء حساب المدير</button>
             <hr />
             <h2 class="h6 fw-bold">أو ترقية حساب موجود إلى مدير</h2>
@@ -57,9 +82,9 @@
 </div>
 
 @code {
-    private record StaffRow(string Id, string FullName, string? Email, string Role);
+    private record StaffRow(string Id, string FullName, string? Email, string Role, string? ManagedGovernorate);
     private List<StaffRow> staff = [];
-    private string? name, email, phone, password, promoteEmail, msg;
+    private string? name, email, phone, password, promoteEmail, msg, newGovernorate;
     private bool ok;
 
     protected override async Task OnInitializedAsync() => await Load();
@@ -72,7 +97,27 @@
                        join r in db.Roles on ur.RoleId equals r.Id
                        where r.Name == Roles.Owner || r.Name == Roles.Manager
                        orderby r.Name descending, u.FullName
-                       select new StaffRow(u.Id, u.FullName, u.Email, r.Name!)).ToListAsync();
+                       select new StaffRow(u.Id, u.FullName, u.Email, r.Name!, u.ManagedGovernorate)).ToListAsync();
+    }
+
+    private async Task SetGovernorate(string userId, string? governorate)
+    {
+        governorate = string.IsNullOrEmpty(governorate) ? null : governorate;
+        if (governorate is not null && !Governorates.IsValid(governorate)) return;
+
+        await using (var db = await DbFactory.CreateDbContextAsync())
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
+            if (user is null) return;
+            user.ManagedGovernorate = governorate;
+            await db.SaveChangesAsync();
+            (ok, msg) = (true, governorate is null
+                ? $"تم سحب المحافظة من {user.FullName} (لن يرى أي طلبات)."
+                : $"✅ {user.FullName} مسؤول الآن عن محافظة {governorate}.");
+        }
+        await Load();
+        // Refresh the manager's open orders pages right away.
+        await Live.RaiseOrderChanged(0);
     }
 
     // UserManager is scoped and not thread-safe; use a fresh scope per operation.
@@ -91,7 +136,8 @@
         }
         await WithUserManager(async um =>
         {
-            var user = new ApplicationUser { UserName = email.Trim(), Email = email.Trim(), FullName = name.Trim(), PhoneNumber = phone, EmailConfirmed = true };
+            var user = new ApplicationUser { UserName = email.Trim(), Email = email.Trim(), FullName = name.Trim(), PhoneNumber = phone, EmailConfirmed = true,
+                ManagedGovernorate = Governorates.IsValid(newGovernorate) ? newGovernorate : null };
             var result = await um.CreateAsync(user, password);
             if (!result.Succeeded)
             {
@@ -100,7 +146,7 @@
             }
             await um.AddToRoleAsync(user, Roles.Manager);
             (ok, msg) = (true, "✅ تم إنشاء حساب المدير.");
-            name = email = phone = password = null;
+            name = email = phone = password = newGovernorate = null;
         });
         await Load();
     }
@@ -114,7 +160,7 @@
             if (user is null) { (ok, msg) = (false, "لا يوجد حساب بهذا البريد."); return; }
             if (await um.IsInRoleAsync(user, Roles.Customer)) await um.RemoveFromRoleAsync(user, Roles.Customer);
             if (!await um.IsInRoleAsync(user, Roles.Manager)) await um.AddToRoleAsync(user, Roles.Manager);
-            (ok, msg) = (true, $"✅ أصبح {user.FullName} مديراً. يجب عليه تسجيل الخروج والدخول من جديد.");
+            (ok, msg) = (true, $"✅ أصبح {user.FullName} مديراً. اختر له محافظة من الجدول، ويجب عليه تسجيل الخروج والدخول من جديد.");
             promoteEmail = null;
         });
         await Load();
@@ -128,6 +174,8 @@
             if (user is null) return;
             await um.RemoveFromRoleAsync(user, Roles.Manager);
             await um.AddToRoleAsync(user, Roles.Customer);
+            user.ManagedGovernorate = null;
+            await um.UpdateAsync(user);
             (ok, msg) = (true, $"تم سحب صلاحية المدير من {user.FullName}.");
         });
         await Load();

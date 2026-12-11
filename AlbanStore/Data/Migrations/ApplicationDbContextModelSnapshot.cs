@@ -17,7 +17,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211002202_InitialCreate";
+    public override string LastMigrationId => "20261211182321_GovernoratesAndRemoveVerification";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -64,6 +64,10 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset?>("LockoutEnd")
                     .HasColumnType("datetimeoffset");
+
+                b.Property<string>("ManagedGovernorate")
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)");
 
                 b.Property<string>("NormalizedEmail")
                     .HasMaxLength(256)
@@ -197,6 +201,11 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(150)
                     .HasColumnType("nvarchar(150)");
 
+                b.Property<string>("Governorate")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)");
+
                 b.Property<string>("Notes")
                     .HasMaxLength(1000)
                     .HasColumnType("nvarchar(1000)");
@@ -221,6 +230,8 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("nvarchar(450)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("Governorate");
 
                 b.HasIndex("Status");
 
@@ -448,41 +459,6 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TicketId");
 
                 b.ToTable("TicketMessages");
-            });
-
-        modelBuilder.Entity("AlbanStore.Data.VerificationCode", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int");
-
-                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
-
-                b.Property<int>("CheckCount")
-                    .HasColumnType("int");
-
-                b.Property<string>("Code")
-                    .IsRequired()
-                    .HasMaxLength(50)
-                    .HasColumnType("nvarchar(50)");
-
-                b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime2");
-
-                b.Property<DateTime?>("FirstCheckedAt")
-                    .HasColumnType("datetime2");
-
-                b.Property<int?>("ProductId")
-                    .HasColumnType("int");
-
-                b.HasKey("Id");
-
-                b.HasIndex("Code")
-                    .IsUnique();
-
-                b.HasIndex("ProductId");
-
-                b.ToTable("VerificationCodes");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -763,16 +739,6 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Sender");
 
                 b.Navigation("Ticket");
-            });
-
-        modelBuilder.Entity("AlbanStore.Data.VerificationCode", b =>
-            {
-                b.HasOne("AlbanStore.Data.Product", "Product")
-                    .WithMany()
-                    .HasForeignKey("ProductId")
-                    .OnDelete(DeleteBehavior.SetNull);
-
-                b.Navigation("Product");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

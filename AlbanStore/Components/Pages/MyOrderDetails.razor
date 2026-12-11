@@ -30,7 +30,7 @@
                 <div class="col-md-4"><span class="text-muted">الاسم:</span> @order.CustomerName</div>
                 <div class="col-md-4"><span class="text-muted">الهاتف:</span> <span dir="ltr">@order.Phone</span></div>
                 <div class="col-md-4"><span class="text-muted">التاريخ:</span> @order.CreatedAt.Local()</div>
-                <div class="col-12 mt-1"><span class="text-muted">العنوان:</span> @order.Address</div>
+                <div class="col-12 mt-1"><span class="text-muted">العنوان:</span> @order.Governorate — @order.Address</div>
             </div>
             <table class="table">
                 <thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th></tr></thead>

@@ -84,9 +84,6 @@ h1:focus { outline: none; }
 .feature-strip small { color: var(--muted); }
 @media (max-width: 767px) { .feature-strip { grid-template-columns: 1fr; margin-top: 1rem; } }
 
-.verify-banner { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; background: var(--brand-light); border: 2px dashed var(--brand); border-radius: var(--radius); padding: 1.3rem 1.5rem; margin-bottom: 1rem; }
-.verify-banner h2 { font-weight: 800; font-size: 1.3rem; margin: 0; }
-.verify-banner p { margin: .2rem 0 0; color: var(--muted); }
 
 /* ---------- Products ---------- */
 .product-section { margin: 2rem 0; }

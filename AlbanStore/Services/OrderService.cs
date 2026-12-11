@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AlbanStore.Services;
 
-public record CheckoutForm(string CustomerName, string Phone, string Address, string? Notes);
+public record CheckoutForm(string CustomerName, string Phone, string Governorate, string Address, string? Notes);
 
 public class OrderService(
     IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -15,6 +15,7 @@ public class OrderService(
     public async Task<Order> PlaceOrderAsync(string userId, CheckoutForm form, IReadOnlyList<CartItem> cart)
     {
         if (cart.Count == 0) throw new InvalidOperationException("السلة فارغة");
+        if (!Governorates.IsValid(form.Governorate)) throw new InvalidOperationException("يرجى اختيار المحافظة");
 
         await using var db = await dbFactory.CreateDbContextAsync();
 
@@ -27,6 +28,7 @@ public class OrderService(
             UserId = userId,
             CustomerName = form.CustomerName.Trim(),
             Phone = form.Phone.Trim(),
+            Governorate = form.Governorate,
             Address = form.Address.Trim(),
             Notes = string.IsNullOrWhiteSpace(form.Notes) ? null : form.Notes.Trim()
         };
@@ -60,11 +62,21 @@ public class OrderService(
         return order;
     }
 
+    /// <summary>Owner: any order. Manager: only orders of their own governorate.</summary>
+    private static async Task EnsureCanHandleAsync(ApplicationDbContext db, Order order, string staffId)
+    {
+        if (await db.IsOwnerAsync(staffId)) return;
+        var governorate = await db.ManagedGovernorateAsync(staffId);
+        if (string.IsNullOrEmpty(governorate) || governorate != order.Governorate)
+            throw new UnauthorizedAccessException("هذا الطلب ليس ضمن محافظتك.");
+    }
+
     /// <summary>Staff confirms the order after calling the customer: grants the loyalty point.</summary>
     public async Task ConfirmAsync(int orderId, string staffId)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var order = await db.Orders.FirstAsync(o => o.Id == orderId);
+        await EnsureCanHandleAsync(db, order, staffId);
         if (order.Status != OrderStatus.Pending) return;
 
         order.Status = OrderStatus.Confirmed;
@@ -89,6 +101,7 @@ public class OrderService(
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var order = await db.Orders.FirstAsync(o => o.Id == orderId);
+        await EnsureCanHandleAsync(db, order, staffId);
         var previous = order.Status;
         order.Status = status;
         await db.SaveChangesAsync();

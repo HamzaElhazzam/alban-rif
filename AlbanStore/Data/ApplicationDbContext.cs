@@ -13,7 +13,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
-    public DbSet<VerificationCode> VerificationCodes => Set<VerificationCode>();
     public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -24,6 +23,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.Property(u => u.FullName).HasMaxLength(150);
             e.Property(u => u.Address).HasMaxLength(500);
+            e.Property(u => u.ManagedGovernorate).HasMaxLength(50);
         });
 
         builder.Entity<Category>().HasIndex(c => c.Slug).IsUnique();
@@ -42,6 +42,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(o => o.Total).HasPrecision(18, 2);
             e.HasOne(o => o.User).WithMany().HasForeignKey(o => o.UserId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(o => o.Status);
+            e.HasIndex(o => o.Governorate);
         });
 
         builder.Entity<OrderItem>(e =>
@@ -69,12 +70,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.HasOne(m => m.Ticket).WithMany(t => t.Messages).HasForeignKey(m => m.TicketId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
-        });
-
-        builder.Entity<VerificationCode>(e =>
-        {
-            e.HasIndex(v => v.Code).IsUnique();
-            e.HasOne(v => v.Product).WithMany().HasForeignKey(v => v.ProductId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

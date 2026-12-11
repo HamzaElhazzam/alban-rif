@@ -42,6 +42,17 @@
                             <ValidationMessage For="() => form.Phone" class="text-danger small" />
                         </div>
                         <div class="mb-3">
+                            <label class="form-label fw-bold">المحافظة</label>
+                            <InputSelect class="form-select form-select-lg" @bind-Value="form.Governorate">
+                                <option value="">اختر المحافظة</option>
+                                @foreach (var g in Governorates.All)
+                                {
+                                    <option value="@g">@g</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="() => form.Governorate" class="text-danger small" />
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label fw-bold">العنوان</label>
                             <InputTextArea class="form-control" rows="3" @bind-Value="form.Address" placeholder="المدينة، الحي، الشارع، رقم المنزل" />
                             <ValidationMessage For="() => form.Address" class="text-danger small" />
@@ -98,6 +109,9 @@
         form.CustomerName = user.FullName;
         form.Phone = user.PhoneNumber ?? "";
         form.Address = user.Address ?? "";
+        // Pre-select the governorate of the customer's previous order.
+        form.Governorate = await db.Orders.AsNoTracking().Where(o => o.UserId == userId)
+            .OrderByDescending(o => o.CreatedAt).Select(o => o.Governorate).FirstOrDefaultAsync() ?? "";
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -117,7 +131,7 @@
         try
         {
             var order = await Orders.PlaceOrderAsync(userId,
-                new CheckoutForm(form.CustomerName, form.Phone, form.Address, form.Notes), Cart.Items);
+                new CheckoutForm(form.CustomerName, form.Phone, form.Governorate, form.Address, form.Notes), Cart.Items);
             await Cart.ClearAsync();
             Nav.NavigateTo($"/account/orders/{order.Id}?placed=1");
         }
@@ -138,6 +152,9 @@
 
         [Required(ErrorMessage = "رقم الهاتف مطلوب"), RegularExpression(@"^\+?[0-9\s-]{8,20}$", ErrorMessage = "رقم الهاتف غير صحيح")]
         public string Phone { get; set; } = "";
+
+        [Required(ErrorMessage = "يرجى اختيار المحافظة")]
+        public string Governorate { get; set; } = "";
 
         [Required(ErrorMessage = "العنوان مطلوب"), StringLength(500, MinimumLength = 5, ErrorMessage = "العنوان قصير جداً")]
         public string Address { get; set; } = "";

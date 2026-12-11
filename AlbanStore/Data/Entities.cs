@@ -59,6 +59,8 @@ public class Order
     [MaxLength(150)] public string CustomerName { get; set; } = "";
     [MaxLength(30)] public string Phone { get; set; } = "";
     [MaxLength(500)] public string Address { get; set; } = "";
+    /// <summary>Egyptian governorate chosen by the customer; routes the order to that governorate's manager.</summary>
+    [MaxLength(50)] public string Governorate { get; set; } = "";
     [MaxLength(1000)] public string? Notes { get; set; }
 
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
@@ -136,17 +138,6 @@ public class TicketMessage
     public ApplicationUser? Sender { get; set; }
     [MaxLength(4000)] public string Content { get; set; } = "";
     public DateTime SentAt { get; set; } = DateTime.UtcNow;
-}
-
-public class VerificationCode
-{
-    public int Id { get; set; }
-    [MaxLength(50)] public string Code { get; set; } = "";
-    public int? ProductId { get; set; }
-    public Product? Product { get; set; }
-    public int CheckCount { get; set; }
-    public DateTime? FirstCheckedAt { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public class Review
