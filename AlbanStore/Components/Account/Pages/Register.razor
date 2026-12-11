@@ -1,0 +1,129 @@
+﻿@page "/Account/Register"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using AlbanStore.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject ILogger<Register> Logger
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>إنشاء حساب</PageTitle>
+
+<div class="container py-5" style="max-width:520px">
+    <div class="card-soft">
+        <h1 class="h3 fw-bold text-center mb-1">إنشاء حساب جديد</h1>
+        <p class="text-center text-muted mb-4">أنشئ حسابك واجمع نقطة مع كل طلب مؤكد ⭐</p>
+        <StatusMessage Message="@Message" />
+        <EditForm Model="Input" method="post" OnValidSubmit="RegisterUser" FormName="register">
+            <DataAnnotationsValidator />
+            <div class="mb-3">
+                <label class="form-label fw-bold" for="Input.FullName">الاسم الكامل</label>
+                <InputText @bind-Value="Input.FullName" id="Input.FullName" class="form-control form-control-lg" autocomplete="name" />
+                <ValidationMessage For="() => Input.FullName" class="text-danger small" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold" for="Input.Phone">رقم الهاتف</label>
+                <InputText @bind-Value="Input.Phone" id="Input.Phone" type="tel" dir="ltr" class="form-control form-control-lg" autocomplete="tel" />
+                <ValidationMessage For="() => Input.Phone" class="text-danger small" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold" for="Input.Email">البريد الإلكتروني</label>
+                <InputText @bind-Value="Input.Email" id="Input.Email" dir="ltr" class="form-control form-control-lg" autocomplete="username" placeholder="name@example.com" />
+                <ValidationMessage For="() => Input.Email" class="text-danger small" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold" for="Input.Password">كلمة المرور</label>
+                <InputText type="password" @bind-Value="Input.Password" id="Input.Password" dir="ltr" class="form-control form-control-lg" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.Password" class="text-danger small" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold" for="Input.ConfirmPassword">تأكيد كلمة المرور</label>
+                <InputText type="password" @bind-Value="Input.ConfirmPassword" id="Input.ConfirmPassword" dir="ltr" class="form-control form-control-lg" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.ConfirmPassword" class="text-danger small" />
+            </div>
+            <button type="submit" class="w-100 btn btn-lg btn-brand">إنشاء الحساب</button>
+        </EditForm>
+        <hr />
+        <div class="text-center">
+            لديك حساب؟
+            <a class="fw-bold" href="@(NavigationManager.GetUriWithQueryParameters("Account/Login", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">سجّل الدخول</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private IEnumerable<IdentityError>? identityErrors;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private string? Message => identityErrors is null ? null : $"Error: {string.Join(" ", identityErrors.Select(Translate))}";
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+    }
+
+    public async Task RegisterUser(EditContext editContext)
+    {
+        var user = new ApplicationUser
+        {
+            UserName = Input.Email.Trim(),
+            Email = Input.Email.Trim(),
+            FullName = Input.FullName.Trim(),
+            PhoneNumber = Input.Phone.Trim(),
+            EmailConfirmed = true
+        };
+        var result = await UserManager.CreateAsync(user, Input.Password);
+
+        if (!result.Succeeded)
+        {
+            identityErrors = result.Errors;
+            return;
+        }
+
+        await UserManager.AddToRoleAsync(user, Roles.Customer);
+        Logger.LogInformation("Customer created a new account.");
+
+        await SignInManager.SignInAsync(user, isPersistent: false);
+        RedirectManager.RedirectTo(ReturnUrl);
+    }
+
+    private static string Translate(IdentityError e) => e.Code switch
+    {
+        "DuplicateUserName" or "DuplicateEmail" => "هذا البريد الإلكتروني مستخدم بالفعل.",
+        "PasswordTooShort" => "كلمة المرور قصيرة جداً (6 أحرف على الأقل).",
+        "PasswordRequiresDigit" => "كلمة المرور يجب أن تحتوي على رقم.",
+        "PasswordRequiresLower" => "كلمة المرور يجب أن تحتوي على حرف صغير.",
+        "InvalidEmail" => "البريد الإلكتروني غير صحيح.",
+        _ => e.Description
+    };
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "الاسم مطلوب"), StringLength(150)]
+        public string FullName { get; set; } = "";
+
+        [Required(ErrorMessage = "رقم الهاتف مطلوب"), RegularExpression(@"^\+?[0-9\s-]{8,20}$", ErrorMessage = "رقم الهاتف غير صحيح")]
+        public string Phone { get; set; } = "";
+
+        [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
+        [EmailAddress(ErrorMessage = "البريد الإلكتروني غير صحيح")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "كلمة المرور مطلوبة")]
+        [StringLength(100, ErrorMessage = "كلمة المرور يجب أن تكون {2} أحرف على الأقل.", MinimumLength = 6)]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+
+        [DataType(DataType.Password)]
+        [Compare("Password", ErrorMessage = "كلمتا المرور غير متطابقتين.")]
+        public string ConfirmPassword { get; set; } = "";
+    }
+}

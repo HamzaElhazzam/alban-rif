@@ -1,0 +1,133 @@
+﻿@page "/admin"
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject LiveEvents Live
+@inject StoreSettings Store
+
+<PageTitle>لوحة التحكم</PageTitle>
+
+<h1 class="h3 fw-bold mb-4">📊 لوحة التحكم</h1>
+
+<div class="stat-grid">
+    <a class="stat" href="/admin/orders?status=Pending">
+        <span>طلبات في الانتظار</span>
+        <b class="text-warning">@pending</b>
+    </a>
+    <div class="stat">
+        <span>طلبات اليوم</span>
+        <b>@today</b>
+    </div>
+    <div class="stat">
+        <span>مبيعات مؤكدة (هذا الشهر)</span>
+        <b class="text-brand">@Store.Money(monthSales)</b>
+    </div>
+    <a class="stat" href="/admin/tickets">
+        <span>@(isOwner ? "تذاكر غير مسندة" : "تذاكري المفتوحة")</span>
+        <b class="text-danger">@tickets</b>
+    </a>
+    @if (isOwner)
+    {
+        <div class="stat">
+            <span>عدد العملاء</span>
+            <b>@customers</b>
+        </div>
+    }
+</div>
+
+@if (isOwner && rewardUsers.Count > 0)
+{
+    <div class="reward-alert mt-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h2 class="h5 fw-bold m-0">🎁 عملاء وصلوا إلى @Store.RewardThreshold نقاط</h2>
+            <a class="btn btn-sm btn-light fw-bold" href="/admin/rewards">إرسال المكافآت ←</a>
+        </div>
+        @foreach (var u in rewardUsers)
+        {
+            <div class="d-flex justify-content-between border-top border-light border-opacity-25 py-2">
+                <span>@u.FullName <small class="opacity-75" dir="ltr">@u.PhoneNumber</small></span>
+                <b>⭐ @u.Points</b>
+            </div>
+        }
+    </div>
+}
+
+<div class="card-soft mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold m-0">آخر الطلبات</h2>
+        <a href="/admin/orders" class="small">كل الطلبات ←</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle m-0">
+            <thead><tr><th>#</th><th>العميل</th><th>الهاتف</th><th>الإجمالي</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+            <tbody>
+                @foreach (var o in recent)
+                {
+                    <tr>
+                        <td><a href="@($"/admin/orders/{o.Id}")">#@o.Id</a></td>
+                        <td>@o.CustomerName</td>
+                        <td dir="ltr" class="text-end">@o.Phone</td>
+                        <td>@Store.Money(o.Total)</td>
+                        <td><span class="badge @o.Status.Badge()">@o.Status.Label()</span></td>
+                        <td class="small text-muted">@o.CreatedAt.Local()</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private int pending, today, tickets, customers;
+    private decimal monthSales;
+    private List<Order> recent = [];
+    private List<ApplicationUser> rewardUsers = [];
+    private bool isOwner;
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        isOwner = user.IsOwner();
+        userId = user.Id()!;
+        await Load();
+        Live.OrderChanged += OnOrder;
+        Live.TicketChanged += OnOrder;
+        Live.PointsChanged += OnPoints;
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var startOfDay = DateTime.Today.ToUniversalTime();
+        var startOfMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).ToUniversalTime();
+
+        pending = await db.Orders.CountAsync(o => o.Status == OrderStatus.Pending);
+        today = await db.Orders.CountAsync(o => o.CreatedAt >= startOfDay);
+        monthSales = await db.Orders
+            .Where(o => o.CreatedAt >= startOfMonth && (o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Delivered))
+            .SumAsync(o => (decimal?)o.Total) ?? 0;
+        tickets = isOwner
+            ? await db.Tickets.CountAsync(t => t.Status == TicketStatus.Open)
+            : await db.Tickets.CountAsync(t => t.Status == TicketStatus.Assigned && t.AssignedToId == userId);
+        recent = await db.Orders.AsNoTracking().OrderByDescending(o => o.CreatedAt).Take(8).ToListAsync();
+
+        if (isOwner)
+        {
+            var customerRoleId = await db.Roles.Where(r => r.Name == Roles.Customer).Select(r => r.Id).FirstAsync();
+            customers = await db.UserRoles.CountAsync(ur => ur.RoleId == customerRoleId);
+            rewardUsers = await db.Users.AsNoTracking().Where(u => u.Points >= Store.RewardThreshold)
+                .OrderByDescending(u => u.Points).ToListAsync();
+        }
+    }
+
+    private Task OnOrder(int _) => InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    private Task OnPoints(string _) => InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    public void Dispose()
+    {
+        Live.OrderChanged -= OnOrder;
+        Live.TicketChanged -= OnOrder;
+        Live.PointsChanged -= OnPoints;
+    }
+}

@@ -1,0 +1,25 @@
+﻿@using AlbanStore.Components.Account.Shared
+<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="container py-5 text-center">
+                        <h1 class="h3 text-danger">غير مسموح</h1>
+                        <p>ليس لديك صلاحية للوصول إلى هذه الصفحة.</p>
+                        <a class="btn btn-brand" href="/">العودة للرئيسية</a>
+                    </div>
+                }
+                else
+                {
+                    <RedirectToLogin />
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <div class="container py-5 text-center text-muted">جارٍ التحميل...</div>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

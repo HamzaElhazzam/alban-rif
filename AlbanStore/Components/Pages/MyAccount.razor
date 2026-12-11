@@ -1,0 +1,79 @@
+﻿@page "/account"
+@attribute [Authorize]
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject PointsService Points
+@inject LiveEvents Live
+
+<PageTitle>حسابي</PageTitle>
+
+<div class="container py-4" style="max-width:900px">
+    @if (user is not null)
+    {
+        <h1 class="page-title">مرحباً، @user.FullName 👋</h1>
+
+        <PointsProgress Points="user.Points" />
+
+        <div class="row g-3 mt-1">
+            <div class="col-6 col-md-3"><a class="quick-link" href="/account/orders">📦<span>طلباتي</span></a></div>
+            <div class="col-6 col-md-3"><a class="quick-link" href="/notifications">🔔<span>الإشعارات</span></a></div>
+            <div class="col-6 col-md-3"><a class="quick-link" href="/tickets">🎫<span>تذاكر الدعم</span></a></div>
+            <div class="col-6 col-md-3"><a class="quick-link" href="Account/Manage">⚙️<span>إعدادات الحساب</span></a></div>
+        </div>
+
+        <div class="card-soft mt-4">
+            <h2 class="h5 fw-bold mb-3">سجل النقاط</h2>
+            @if (history.Count == 0)
+            {
+                <p class="text-muted m-0">لا توجد حركات بعد. اطلب الآن واحصل على أول نقطة!</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table align-middle m-0">
+                        <thead><tr><th>التاريخ</th><th>السبب</th><th>النقاط</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in history)
+                            {
+                                <tr>
+                                    <td class="small text-muted">@h.CreatedAt.Local()</td>
+                                    <td>@h.Reason</td>
+                                    <td class="fw-bold @(h.Delta >= 0 ? "text-success" : "text-danger")" dir="ltr">@(h.Delta >= 0 ? "+" : "")@h.Delta</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private ApplicationUser? user;
+    private List<PointTransaction> history = [];
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await AuthState).User.Id()!;
+        await Load();
+        Live.PointsChanged += OnPointsChanged;
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId);
+        history = await Points.HistoryAsync(userId);
+    }
+
+    private async Task OnPointsChanged(string id)
+    {
+        if (id != userId) return;
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.PointsChanged -= OnPointsChanged;
+}

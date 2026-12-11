@@ -1,0 +1,108 @@
+@page "/products/{Id:int}"
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject CartService Cart
+@inject NavigationManager Nav
+@inject StoreSettings Store
+
+<PageTitle>@(product?.Name ?? "المنتج")</PageTitle>
+
+<div class="container py-4">
+    @if (product is null)
+    {
+        <p class="text-center text-muted py-5">المنتج غير موجود.</p>
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="product-hero-img">
+                    <img src="@(product.ImageUrl ?? "/img/butter.svg")" alt="@product.Name" />
+                    @if (product.DiscountPercent is int d)
+                    {
+                        <span class="badge-discount">-@d%</span>
+                    }
+                </div>
+            </div>
+            <div class="col-md-6">
+                <a class="small text-brand" href="@($"/collections/{product.Category!.Slug}")">@product.Category.Name</a>
+                <h1 class="h2 fw-bold mt-1">@product.Name</h1>
+                <div class="price-row big my-3">
+                    <span class="price">@product.Price.ToString("0.##") <small>@Store.Currency</small></span>
+                    @if (product.OldPrice is > 0 && product.OldPrice > product.Price)
+                    {
+                        <span class="old-price">@product.OldPrice.Value.ToString("0.##") @Store.Currency</span>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(product.Description))
+                {
+                    <p class="text-muted">@product.Description</p>
+                }
+
+                @if (product.OfferEndsAt is DateTime end && end > DateTime.UtcNow)
+                {
+                    <Countdown EndsAtUtc="end" />
+                }
+
+                @if (product.InStock)
+                {
+                    <div class="d-flex align-items-center gap-3 my-3">
+                        <span class="fw-bold">الكمية</span>
+                        <div class="qty">
+                            <button @onclick="() => qty = Math.Min(99, qty + 1)">+</button>
+                            <span>@qty</span>
+                            <button @onclick="() => qty = Math.Max(1, qty - 1)">−</button>
+                        </div>
+                    </div>
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-brand btn-lg" @onclick="BuyNow">اضغط هنا للشراء</button>
+                        <button class="btn btn-outline-brand btn-lg" @onclick="AddToCart">@(added ? "✓ تمت الإضافة للسلة" : "أضف للسلة")</button>
+                    </div>
+                    <p class="small text-muted mt-3">⭐ اطلب الآن واحصل على @Store.PointsPerOrder نقطة عند تأكيد الطلب.</p>
+                }
+                else
+                {
+                    <div class="alert alert-secondary mt-3">نفذ المخزون حالياً</div>
+                }
+            </div>
+        </div>
+
+        @if (similar.Count > 0)
+        {
+            <ProductRow Title="منتجات مشابهة" MoreLink="@($"/collections/{product.Category!.Slug}")" Products="similar" />
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Product? product;
+    private List<Product> similar = [];
+    private int qty = 1;
+    private bool added;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        qty = 1;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        product = await db.Products.AsNoTracking().Include(p => p.Category)
+            .FirstOrDefaultAsync(p => p.Id == Id && p.IsActive);
+        if (product is not null)
+        {
+            similar = await db.Products.AsNoTracking()
+                .Where(p => p.CategoryId == product.CategoryId && p.Id != product.Id && p.IsActive)
+                .Take(8).ToListAsync();
+        }
+    }
+
+    private async Task AddToCart()
+    {
+        await Cart.AddAsync(product!.Id, product.Name, product.Price, product.ImageUrl, qty);
+        added = true;
+    }
+
+    private async Task BuyNow()
+    {
+        await Cart.AddAsync(product!.Id, product.Name, product.Price, product.ImageUrl, qty);
+        Nav.NavigateTo("/checkout");
+    }
+}

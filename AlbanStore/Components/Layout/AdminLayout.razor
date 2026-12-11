@@ -1,0 +1,97 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject LiveEvents Live
+@inject StoreSettings Store
+
+<div class="admin-shell">
+    <aside class="admin-side @(sideOpen ? "open" : "")">
+        <a class="brand" href="/">
+            <img src="/img/logo.svg" alt="" width="36" height="36" />
+            <span>@Store.Name</span>
+        </a>
+        <AuthorizeView>
+            <div class="admin-user">
+                <div class="small opacity-75">@(context.User.IsOwner() ? "👑 المالك" : "🧑‍💼 مدير")</div>
+                <div class="fw-bold text-truncate">@context.User.Identity?.Name</div>
+            </div>
+            <nav @onclick="() => sideOpen = false">
+                <NavLink href="/admin" Match="NavLinkMatch.All">📊 الرئيسية</NavLink>
+                <NavLink href="/admin/orders">📦 الطلبات @if (pendingOrders > 0) { <span class="pill">@pendingOrders</span> }</NavLink>
+                <NavLink href="/admin/tickets">🎫 التذاكر @if (openTickets > 0) { <span class="pill">@openTickets</span> }</NavLink>
+                @if (context.User.IsOwner())
+                {
+                    <NavLink href="/admin/rewards">🎁 المكافآت @if (rewardReady > 0) { <span class="pill">@rewardReady</span> }</NavLink>
+                    <NavLink href="/admin/customers">👥 العملاء والنقاط</NavLink>
+                    <NavLink href="/admin/products">🧈 المنتجات</NavLink>
+                    <NavLink href="/admin/staff">🛡️ الفريق والأدوار</NavLink>
+                    <NavLink href="/admin/codes">🔐 أكواد التحقق</NavLink>
+                }
+                <a href="/">🏪 عرض المتجر</a>
+            </nav>
+            <form action="Account/Logout" method="post" class="mt-3">
+                <AntiforgeryToken />
+                <input type="hidden" name="ReturnUrl" value="" />
+                <button type="submit" class="btn btn-sm btn-outline-light w-100">🚪 تسجيل الخروج</button>
+            </form>
+        </AuthorizeView>
+    </aside>
+    <div class="admin-main">
+        <div class="admin-topbar">
+            <button class="btn btn-sm btn-outline-secondary d-lg-none" @onclick="() => sideOpen = !sideOpen">☰</button>
+            <span class="text-muted small">لوحة التحكم</span>
+            <a href="/notifications" class="ms-auto small">🔔 إشعاراتي</a>
+        </div>
+        <div class="admin-content">
+            @Body
+        </div>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    حدث خطأ غير متوقع.
+    <a href="." class="reload">إعادة التحميل</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    private int pendingOrders, openTickets, rewardReady;
+    private bool sideOpen;
+    private string? userId;
+    private bool isOwner;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null)
+        {
+            var user = (await AuthState).User;
+            userId = user.Id();
+            isOwner = user.IsOwner();
+        }
+        await LoadCounters();
+        Live.OrderChanged += OnAny;
+        Live.TicketChanged += OnAny;
+        Live.PointsChanged += OnAnyUser;
+    }
+
+    private async Task LoadCounters()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        pendingOrders = await db.Orders.CountAsync(o => o.Status == OrderStatus.Pending);
+        openTickets = isOwner
+            ? await db.Tickets.CountAsync(t => t.Status == TicketStatus.Open)
+            : await db.Tickets.CountAsync(t => t.Status == TicketStatus.Assigned && t.AssignedToId == userId);
+        rewardReady = await db.Users.CountAsync(u => u.Points >= Store.RewardThreshold);
+    }
+
+    private Task OnAny(int _) => InvokeAsync(async () => { await LoadCounters(); StateHasChanged(); });
+    private Task OnAnyUser(string _) => InvokeAsync(async () => { await LoadCounters(); StateHasChanged(); });
+
+    public void Dispose()
+    {
+        Live.OrderChanged -= OnAny;
+        Live.TicketChanged -= OnAny;
+        Live.PointsChanged -= OnAnyUser;
+    }
+}

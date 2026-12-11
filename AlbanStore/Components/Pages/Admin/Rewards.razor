@@ -1,0 +1,118 @@
+﻿@page "/admin/rewards"
+@attribute [Authorize(Roles = Roles.Owner)]
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject PointsService Points
+@inject LiveEvents Live
+@inject StoreSettings Store
+
+<PageTitle>المكافآت</PageTitle>
+
+<h1 class="h3 fw-bold mb-1">🎁 المكافآت</h1>
+<p class="text-muted">العملاء الذين جمعوا @Store.RewardThreshold نقاط أو أكثر. أرسل لهم إشعاراً مخصصاً بالهدية.</p>
+
+@if (sent is not null)
+{
+    <div class="alert alert-success">✅ @sent</div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card-soft p-0">
+            @if (users.Count == 0)
+            {
+                <div class="text-center text-muted py-5">لا يوجد عملاء وصلوا للحد بعد.</div>
+            }
+            @foreach (var u in users)
+            {
+                <button class="reward-user @(selected?.Id == u.Id ? "active" : "")" @onclick="() => Select(u)">
+                    <div>
+                        <b>@u.FullName</b>
+                        <div class="small text-muted" dir="ltr">@u.PhoneNumber</div>
+                    </div>
+                    <span class="badge bg-warning text-dark fs-6">⭐ @u.Points</span>
+                </button>
+            }
+        </div>
+    </div>
+    <div class="col-lg-7">
+        @if (selected is not null)
+        {
+            <div class="card-soft">
+                <h2 class="h5 fw-bold">إشعار مخصص إلى @selected.FullName</h2>
+                <div class="mb-2">
+                    <label class="form-label">عنوان الإشعار</label>
+                    <input class="form-control" maxlength="200" @bind="title" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">نص الإشعار</label>
+                    <textarea class="form-control" rows="5" maxlength="2000" @bind="message"></textarea>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="redeem" @bind="redeem" />
+                    <label class="form-check-label" for="redeem">خصم @Store.RewardThreshold نقاط من رصيد العميل (استبدال النقاط بالهدية)</label>
+                </div>
+                <button class="btn btn-brand" @onclick="Send" disabled="@(busy || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(message))">📨 إرسال الإشعار</button>
+            </div>
+        }
+        else if (users.Count > 0)
+        {
+            <div class="card-soft text-muted text-center py-5">اختر عميلاً من القائمة.</div>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private List<ApplicationUser> users = [];
+    private ApplicationUser? selected;
+    private string? title, message, sent;
+    private bool redeem = true, busy;
+    private string staffId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        staffId = (await AuthState).User.Id()!;
+        await Load();
+        Live.PointsChanged += OnPoints;
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        users = await db.Users.AsNoTracking().Where(u => u.Points >= Store.RewardThreshold)
+            .OrderByDescending(u => u.Points).ToListAsync();
+        if (selected is not null && users.All(u => u.Id != selected.Id)) selected = null;
+    }
+
+    private void Select(ApplicationUser u)
+    {
+        selected = u;
+        sent = null;
+        title = "🎁 مبروك! لديك هدية مجانية";
+        message = $"السيد(ة) {u.FullName}، مبروك! لقد جمعت {u.Points} نقاط ويمكنك الحصول على منتج مجاني من اختيارك مع طلبك القادم. شكراً لثقتك بنا ❤️";
+    }
+
+    private async Task Send()
+    {
+        // Keep a local copy: the live points event can refresh the list (and clear `selected`) mid-send.
+        var target = selected;
+        if (target is null) return;
+        busy = true;
+        try
+        {
+            await Points.SendRewardAsync(target.Id, title!, message!, redeem, staffId);
+            sent = $"تم إرسال الإشعار إلى {target.FullName}" + (redeem ? $" وخصم {Store.RewardThreshold} نقاط." : ".");
+            selected = null;
+            await Load();
+        }
+        finally { busy = false; }
+    }
+
+    private async Task OnPoints(string _)
+    {
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.PointsChanged -= OnPoints;
+}

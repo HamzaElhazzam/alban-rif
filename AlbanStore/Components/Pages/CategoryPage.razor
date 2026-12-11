@@ -1,0 +1,59 @@
+@page "/collections/{Slug}"
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>@(category?.Name ?? "القسم")</PageTitle>
+
+<div class="container py-4">
+    @if (category is null)
+    {
+        <p class="text-center text-muted py-5">القسم غير موجود.</p>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h1 class="page-title m-0">@category.Name</h1>
+            <select class="form-select w-auto" @bind="sort" @bind:after="Load">
+                <option value="default">الترتيب الافتراضي</option>
+                <option value="price-asc">السعر: من الأقل للأعلى</option>
+                <option value="price-desc">السعر: من الأعلى للأقل</option>
+                <option value="newest">الأحدث</option>
+            </select>
+        </div>
+        @if (products.Count == 0)
+        {
+            <p class="text-muted">لا توجد منتجات في هذا القسم حالياً.</p>
+        }
+        <div class="product-grid">
+            @foreach (var p in products)
+            {
+                <ProductCard Product="p" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    private Category? category;
+    private List<Product> products = [];
+    private string sort = "default";
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        category = await db.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Slug == Slug);
+        if (category is null) return;
+
+        var q = db.Products.AsNoTracking().Where(p => p.CategoryId == category.Id && p.IsActive);
+        q = sort switch
+        {
+            "price-asc" => q.OrderBy(p => p.Price),
+            "price-desc" => q.OrderByDescending(p => p.Price),
+            "newest" => q.OrderByDescending(p => p.CreatedAt),
+            _ => q.OrderByDescending(p => p.InStock).ThenBy(p => p.Id)
+        };
+        products = await q.ToListAsync();
+    }
+}

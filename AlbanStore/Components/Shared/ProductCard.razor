@@ -1,0 +1,50 @@
+@inject CartService Cart
+@inject StoreSettings Store
+
+<div class="product-card">
+    <a href="@($"/products/{Product.Id}")" class="product-img">
+        <img src="@(Product.ImageUrl ?? "/img/butter.svg")" alt="@Product.Name" loading="lazy" />
+        @if (Product.DiscountPercent is int d)
+        {
+            <span class="badge-discount">-@d%</span>
+        }
+        @if (!Product.InStock)
+        {
+            <span class="badge-out">نفذ المخزون</span>
+        }
+    </a>
+    <div class="product-body">
+        <a href="@($"/products/{Product.Id}")" class="product-name">@Product.Name</a>
+        <div class="price-row">
+            <span class="price">@Product.Price.ToString("0.##") <small>@Store.Currency</small></span>
+            @if (Product.OldPrice is > 0 && Product.OldPrice > Product.Price)
+            {
+                <span class="old-price">@Product.OldPrice.Value.ToString("0.##") @Store.Currency</span>
+            }
+        </div>
+        @if (Product.InStock)
+        {
+            <button class="btn btn-brand w-100" @onclick="Add" disabled="@added">
+                @(added ? "✓ أضيف للسلة" : "أضف للسلة")
+            </button>
+        }
+        else
+        {
+            <button class="btn btn-secondary w-100" disabled>نفذ المخزون</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Product Product { get; set; } = default!;
+    private bool added;
+
+    private async Task Add()
+    {
+        await Cart.AddAsync(Product.Id, Product.Name, Product.Price, Product.ImageUrl);
+        added = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        added = false;
+    }
+}

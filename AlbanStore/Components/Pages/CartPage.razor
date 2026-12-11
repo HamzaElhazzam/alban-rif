@@ -1,0 +1,70 @@
+@page "/cart"
+@implements IDisposable
+@inject CartService Cart
+@inject StoreSettings Store
+
+<PageTitle>السلة</PageTitle>
+
+<div class="container py-4" style="max-width:900px">
+    <h1 class="page-title">🛒 سلة المشتريات</h1>
+
+    @if (!loaded)
+    {
+        <p class="text-muted">جارٍ التحميل...</p>
+    }
+    else if (Cart.Items.Count == 0)
+    {
+        <div class="card-soft text-center py-5">
+            <p class="text-muted">سلتك فارغة.</p>
+            <a class="btn btn-brand" href="/">تسوق الآن</a>
+        </div>
+    }
+    else
+    {
+        <div class="card-soft p-0">
+            @foreach (var item in Cart.Items.ToList())
+            {
+                <div class="cart-line">
+                    <img src="@(item.ImageUrl ?? "/img/butter.svg")" alt="" />
+                    <div class="flex-grow-1">
+                        <a href="@($"/products/{item.ProductId}")" class="fw-bold text-dark">@item.Name</a>
+                        <div class="text-muted small">@Store.Money(item.Price)</div>
+                    </div>
+                    <div class="qty">
+                        <button @onclick="() => Cart.SetQuantityAsync(item.ProductId, item.Quantity + 1)">+</button>
+                        <span>@item.Quantity</span>
+                        <button @onclick="() => Cart.SetQuantityAsync(item.ProductId, item.Quantity - 1)">−</button>
+                    </div>
+                    <div class="fw-bold line-total">@Store.Money(item.Price * item.Quantity)</div>
+                    <button class="btn btn-sm btn-link text-danger" @onclick="() => Cart.RemoveAsync(item.ProductId)" title="حذف">✕</button>
+                </div>
+            }
+        </div>
+        <div class="card-soft mt-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="text-muted small">الإجمالي</div>
+                <div class="h4 fw-bold m-0 text-brand">@Store.Money(Cart.Total)</div>
+            </div>
+            <a class="btn btn-brand btn-lg" href="/checkout">إتمام الطلب ←</a>
+        </div>
+    }
+</div>
+
+@code {
+    private bool loaded;
+
+    protected override void OnInitialized() => Cart.Changed += OnChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Cart.EnsureLoadedAsync();
+            loaded = true;
+            StateHasChanged();
+        }
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Cart.Changed -= OnChanged;
+}

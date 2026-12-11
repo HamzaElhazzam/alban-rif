@@ -1,0 +1,46 @@
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject StoreSettings Store
+
+<footer class="store-footer">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="brand mb-2">
+                    <img src="/img/logo.svg" alt="" width="40" height="40" />
+                    <span>@Store.Name</span>
+                </div>
+                <p class="small opacity-75">منتجات ألبان طبيعية 100% تصلك حتى باب البيت.</p>
+            </div>
+            <div class="col-6 col-md-4">
+                <h6>الأقسام</h6>
+                <ul>
+                    @foreach (var c in categories)
+                    {
+                        <li><a href="@($"/collections/{c.Slug}")">@c.Name</a></li>
+                    }
+                </ul>
+            </div>
+            <div class="col-6 col-md-4">
+                <h6>الصفحات</h6>
+                <ul>
+                    <li><a href="/pages/wholesale">طلبات الجملة</a></li>
+                    <li><a href="/pages/privacy">سياسة الخصوصية</a></li>
+                    <li><a href="/pages/terms">شروط الاستخدام</a></li>
+                    <li><a href="/verify">التحقق من المنتج</a></li>
+                    <li><a href="/tickets">الدعم والتذاكر</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">© @DateTime.Now.Year @Store.Name — جميع الحقوق محفوظة</div>
+    </div>
+</footer>
+
+@code {
+    private List<Category> categories = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        categories = await db.Categories.AsNoTracking().OrderBy(c => c.SortOrder).ToListAsync();
+    }
+}

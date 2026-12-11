@@ -1,0 +1,148 @@
+@page "/checkout"
+@attribute [Authorize]
+@using System.ComponentModel.DataAnnotations
+@inject CartService Cart
+@inject OrderService Orders
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Nav
+@inject StoreSettings Store
+
+<PageTitle>إتمام الطلب</PageTitle>
+
+<div class="container py-4" style="max-width:1000px">
+    <h1 class="page-title">إتمام الطلب</h1>
+
+    @if (!loaded)
+    {
+        <p class="text-muted">جارٍ التحميل...</p>
+    }
+    else if (Cart.Items.Count == 0)
+    {
+        <div class="card-soft text-center py-5">
+            <p class="text-muted">سلتك فارغة.</p>
+            <a class="btn btn-brand" href="/">تسوق الآن</a>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card-soft">
+                    <h2 class="h5 fw-bold mb-3">يرجى إدخال معلوماتك لإكمال الطلب</h2>
+                    <EditForm Model="form" OnValidSubmit="Submit" FormName="checkout">
+                        <DataAnnotationsValidator />
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">اسم العميل</label>
+                            <InputText class="form-control form-control-lg" @bind-Value="form.CustomerName" />
+                            <ValidationMessage For="() => form.CustomerName" class="text-danger small" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">رقم الهاتف</label>
+                            <InputText class="form-control form-control-lg" dir="ltr" type="tel" @bind-Value="form.Phone" />
+                            <ValidationMessage For="() => form.Phone" class="text-danger small" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">العنوان</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="form.Address" placeholder="المدينة، الحي، الشارع، رقم المنزل" />
+                            <ValidationMessage For="() => form.Address" class="text-danger small" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">ملاحظات (اختياري)</label>
+                            <InputTextArea class="form-control" rows="2" @bind-Value="form.Notes" />
+                        </div>
+                        @if (error is not null)
+                        {
+                            <div class="alert alert-danger">@error</div>
+                        }
+                        <button class="btn btn-brand btn-lg w-100" type="submit" disabled="@busy">
+                            @(busy ? "جارٍ الإرسال..." : "تأكيد الطلب")
+                        </button>
+                        <p class="small text-muted mt-2 mb-0">📞 سنتصل بك لتأكيد الطلب، وبعد التأكيد تحصل على @Store.PointsPerOrder نقطة.</p>
+                    </EditForm>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card-soft">
+                    <h2 class="h5 fw-bold mb-3">المنتجات</h2>
+                    @foreach (var item in Cart.Items)
+                    {
+                        <div class="d-flex justify-content-between border-bottom py-2">
+                            <span>@item.Name <span class="text-muted">× @item.Quantity</span></span>
+                            <b>@Store.Money(item.Price * item.Quantity)</b>
+                        </div>
+                    }
+                    <div class="d-flex justify-content-between pt-3 h5 fw-bold">
+                        <span>الإجمالي</span>
+                        <span class="text-brand">@Store.Money(Cart.Total)</span>
+                    </div>
+                    <a href="/cart" class="small">تعديل السلة</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private FormModel form = new();
+    private bool loaded, busy;
+    private string? error;
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await AuthState).User.Id()!;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId);
+        form.CustomerName = user.FullName;
+        form.Phone = user.PhoneNumber ?? "";
+        form.Address = user.Address ?? "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Cart.EnsureLoadedAsync();
+            loaded = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Submit()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var order = await Orders.PlaceOrderAsync(userId,
+                new CheckoutForm(form.CustomerName, form.Phone, form.Address, form.Notes), Cart.Items);
+            await Cart.ClearAsync();
+            Nav.NavigateTo($"/account/orders/{order.Id}?placed=1");
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed class FormModel
+    {
+        [Required(ErrorMessage = "الاسم مطلوب"), StringLength(150)]
+        public string CustomerName { get; set; } = "";
+
+        [Required(ErrorMessage = "رقم الهاتف مطلوب"), RegularExpression(@"^\+?[0-9\s-]{8,20}$", ErrorMessage = "رقم الهاتف غير صحيح")]
+        public string Phone { get; set; } = "";
+
+        [Required(ErrorMessage = "العنوان مطلوب"), StringLength(500, MinimumLength = 5, ErrorMessage = "العنوان قصير جداً")]
+        public string Address { get; set; } = "";
+
+        [StringLength(1000)]
+        public string? Notes { get; set; }
+    }
+}

@@ -1,0 +1,96 @@
+﻿@page "/tickets"
+@attribute [Authorize]
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject TicketService Tickets
+@inject LiveEvents Live
+@inject NavigationManager Nav
+
+<PageTitle>تذاكر الدعم</PageTitle>
+
+<div class="container py-4" style="max-width:900px">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="page-title m-0">🎫 تذاكر الدعم</h1>
+        <button class="btn btn-brand" @onclick="() => showForm = !showForm">+ تذكرة جديدة</button>
+    </div>
+
+    @if (showForm)
+    {
+        <div class="card-soft mb-3">
+            <h2 class="h5 fw-bold">فتح تذكرة جديدة</h2>
+            <div class="mb-2">
+                <label class="form-label">الموضوع</label>
+                <input class="form-control" maxlength="200" @bind="subject" placeholder="مثال: استفسار عن طلبي رقم ..." />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">رسالتك</label>
+                <textarea class="form-control" rows="4" maxlength="4000" @bind="message"></textarea>
+            </div>
+            @if (error is not null) { <div class="text-danger small mb-2">@error</div> }
+            <button class="btn btn-brand" @onclick="Create" disabled="@busy">إرسال التذكرة</button>
+        </div>
+    }
+
+    @if (tickets.Count == 0 && !showForm)
+    {
+        <div class="card-soft text-center text-muted py-5">
+            لا توجد تذاكر. إذا كان لديك أي سؤال أو مشكلة افتح تذكرة وسيتواصل معك فريقنا مباشرة.
+        </div>
+    }
+    else if (tickets.Count > 0)
+    {
+        <div class="card-soft p-0">
+            @foreach (var t in tickets)
+            {
+                <a class="order-line" href="@($"/tickets/{t.Id}")">
+                    <div>
+                        <b>#@t.Id — @t.Subject</b>
+                        <div class="small text-muted">@t.CreatedAt.Local()</div>
+                    </div>
+                    <span class="badge @t.Status.Badge()">@t.Status.Label()</span>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private List<Ticket> tickets = [];
+    private string userId = "";
+    private bool showForm, busy;
+    private string? subject, message, error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await AuthState).User.Id()!;
+        await Load();
+        Live.TicketChanged += OnChanged;
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        tickets = await db.Tickets.AsNoTracking().Where(t => t.CustomerId == userId)
+            .OrderByDescending(t => t.CreatedAt).ToListAsync();
+    }
+
+    private async Task Create()
+    {
+        if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(message))
+        {
+            error = "يرجى كتابة الموضوع والرسالة.";
+            return;
+        }
+        busy = true;
+        var t = await Tickets.CreateAsync(userId, subject, message);
+        Nav.NavigateTo($"/tickets/{t.Id}");
+    }
+
+    private async Task OnChanged(int _)
+    {
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.TicketChanged -= OnChanged;
+}

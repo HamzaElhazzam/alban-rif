@@ -1,0 +1,36 @@
+@implements IDisposable
+
+@if (remaining > TimeSpan.Zero)
+{
+    <div class="countdown">
+        <div class="countdown-title">🔥 ينتهي العرض خلال</div>
+        <div class="countdown-boxes">
+            <div><b>@remaining.Days.ToString("00")</b><span>أيام</span></div>
+            <div><b>@remaining.Hours.ToString("00")</b><span>ساعات</span></div>
+            <div><b>@remaining.Minutes.ToString("00")</b><span>دقائق</span></div>
+            <div><b>@remaining.Seconds.ToString("00")</b><span>ثواني</span></div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public DateTime EndsAtUtc { get; set; }
+    private TimeSpan remaining;
+    private Timer? timer;
+
+    protected override void OnParametersSet() => remaining = EndsAtUtc - DateTime.UtcNow;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            timer = new Timer(_ =>
+            {
+                remaining = EndsAtUtc - DateTime.UtcNow;
+                InvokeAsync(StateHasChanged);
+            }, null, 1000, 1000);
+        }
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

@@ -1,0 +1,108 @@
+@implements IDisposable
+@inject TicketService Tickets
+@inject LiveEvents Live
+@inject IJSRuntime JS
+
+<div class="chat-box">
+    <div class="chat-messages" @ref="scrollEl">
+        @foreach (var m in messages)
+        {
+            var mine = m.SenderId == CurrentUserId;
+            <div class="chat-msg @(mine ? "mine" : "theirs")">
+                <div class="chat-meta">
+                    <b>@m.SenderName</b>
+                    @if (m.FromStaff) { <span class="badge bg-success ms-1">فريق الدعم</span> }
+                    <small>@m.SentAt.ToLocalTime().ToString("HH:mm")</small>
+                </div>
+                <div class="chat-text">@m.Content</div>
+            </div>
+        }
+    </div>
+
+    @if (Closed)
+    {
+        <div class="chat-closed">🔒 هذه التذكرة مغلقة.</div>
+    }
+    else if (!CanWrite)
+    {
+        <div class="chat-closed">⏳ في انتظار إسناد التذكرة لأحد أعضاء الفريق...</div>
+    }
+    else
+    {
+        <div class="chat-input">
+            <input type="text" class="form-control" placeholder="اكتب رسالتك..." maxlength="4000" @bind="draft" @bind:event="oninput" @onkeydown="OnKey" />
+            <button class="btn btn-brand" @onclick="Send" disabled="@(string.IsNullOrWhiteSpace(draft) || sending)">إرسال</button>
+        </div>
+        @if (error is not null) { <div class="text-danger small px-3 pb-2">@error</div> }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int TicketId { get; set; }
+    [Parameter, EditorRequired] public string CurrentUserId { get; set; } = "";
+    [Parameter] public bool IsOwner { get; set; }
+    [Parameter] public bool Closed { get; set; }
+    /// <summary>False while the ticket has no staff assigned (staff side only).</summary>
+    [Parameter] public bool CanWrite { get; set; } = true;
+
+    private List<ChatMessage> messages = [];
+    private string? draft;
+    private bool sending, scrollPending = true;
+    private string? error;
+    private ElementReference scrollEl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        messages = await Tickets.GetMessagesAsync(TicketId);
+        Live.TicketMessageAdded += OnMessageAdded;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (scrollPending)
+        {
+            scrollPending = false;
+            try { await JS.InvokeVoidAsync("albanScrollToBottom", scrollEl); } catch { }
+        }
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Send();
+    }
+
+    private async Task Send()
+    {
+        if (string.IsNullOrWhiteSpace(draft) || sending) return;
+        sending = true;
+        error = null;
+        var text = draft;
+        draft = "";
+        try
+        {
+            await Tickets.SendMessageAsync(TicketId, CurrentUserId, IsOwner, text);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            error = ex is UnauthorizedAccessException ? "غير مسموح لك بالكتابة في هذه التذكرة." : ex.Message;
+            draft = text;
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    private async Task OnMessageAdded(int ticketId)
+    {
+        if (ticketId != TicketId) return;
+        await InvokeAsync(async () =>
+        {
+            messages = await Tickets.GetMessagesAsync(TicketId);
+            scrollPending = true;
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => Live.TicketMessageAdded -= OnMessageAdded;
+}

@@ -1,0 +1,166 @@
+@page "/admin/customers"
+@attribute [Authorize(Roles = Roles.Owner)]
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject PointsService Points
+@inject NotificationService Notifications
+@inject LiveEvents Live
+@inject StoreSettings Store
+
+<PageTitle>العملاء والنقاط</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h3 fw-bold m-0">👥 العملاء والنقاط</h1>
+    <input class="form-control w-auto" placeholder="بحث بالاسم أو الهاتف أو البريد" @bind="search" @bind:event="oninput" @bind:after="Load" />
+</div>
+
+<div class="row g-3">
+    <div class="@(selected is null ? "col-12" : "col-lg-7")">
+        <div class="card-soft p-0">
+            <div class="table-responsive">
+                <table class="table align-middle m-0">
+                    <thead><tr><th>العميل</th><th>الهاتف</th><th>الطلبات</th><th>النقاط</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var c in customers)
+                        {
+                            <tr class="@(selected?.Id == c.Id ? "table-active" : "")">
+                                <td><b>@c.FullName</b><div class="small text-muted">@c.Email</div></td>
+                                <td dir="ltr" class="text-end">@c.Phone</td>
+                                <td>@c.Orders</td>
+                                <td><span class="badge @(c.Points >= Store.RewardThreshold ? "bg-warning text-dark" : "bg-light text-dark") fs-6">⭐ @c.Points</span></td>
+                                <td><button class="btn btn-sm btn-outline-brand" @onclick="() => Select(c)">إدارة</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    @if (selected is not null)
+    {
+        <div class="col-lg-5">
+            <div class="card-soft">
+                <div class="d-flex justify-content-between">
+                    <h2 class="h5 fw-bold">@selected.FullName</h2>
+                    <button class="btn-close" @onclick="() => selected = null"></button>
+                </div>
+                <PointsProgress Points="selected.Points" />
+
+                <h3 class="h6 fw-bold mt-3">تعديل النقاط</h3>
+                <div class="d-flex gap-2 flex-wrap mb-2">
+                    <button class="btn btn-sm btn-success" @onclick="() => Adjust(1)">+1</button>
+                    <button class="btn btn-sm btn-success" @onclick="() => Adjust(5)">+5</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Adjust(-1)">−1</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Adjust(-5)">−5</button>
+                </div>
+                <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text">تحديد الرصيد</span>
+                    <input type="number" min="0" class="form-control" @bind="setValue" />
+                    <button class="btn btn-brand" @onclick="SetBalance">حفظ</button>
+                </div>
+                <input class="form-control form-control-sm mb-3" placeholder="سبب التعديل (اختياري)" @bind="reason" />
+
+                <h3 class="h6 fw-bold">إرسال إشعار مخصص</h3>
+                <input class="form-control form-control-sm mb-2" placeholder="العنوان" @bind="notifTitle" />
+                <textarea class="form-control form-control-sm mb-2" rows="3" placeholder="الرسالة" @bind="notifMessage"></textarea>
+                <button class="btn btn-sm btn-brand" @onclick="SendNotification" disabled="@(string.IsNullOrWhiteSpace(notifTitle) || string.IsNullOrWhiteSpace(notifMessage))">📨 إرسال</button>
+                @if (info is not null) { <div class="text-success small mt-2">@info</div> }
+
+                <h3 class="h6 fw-bold mt-4">سجل النقاط</h3>
+                <div style="max-height:260px;overflow:auto">
+                    @foreach (var h in history)
+                    {
+                        <div class="d-flex justify-content-between small border-bottom py-1">
+                            <span>@h.Reason <span class="text-muted">@h.CreatedAt.Local()</span></span>
+                            <b class="@(h.Delta >= 0 ? "text-success" : "text-danger")" dir="ltr">@(h.Delta >= 0 ? "+" : "")@h.Delta</b>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private record CustomerRow(string Id, string FullName, string? Email, string? Phone, int Points, int Orders);
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private List<CustomerRow> customers = [];
+    private CustomerRow? selected;
+    private List<PointTransaction> history = [];
+    private string? search, reason, notifTitle, notifMessage, info;
+    private int setValue;
+    private string staffId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        staffId = (await AuthState).User.Id()!;
+        await Load();
+        Live.PointsChanged += OnPoints;
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var customerRoleId = await db.Roles.Where(r => r.Name == Roles.Customer).Select(r => r.Id).FirstAsync();
+        var q = db.Users.Where(u => db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == customerRoleId));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim();
+            q = q.Where(u => u.FullName.Contains(s) || (u.Email != null && u.Email.Contains(s)) || (u.PhoneNumber != null && u.PhoneNumber.Contains(s)));
+        }
+        customers = await q.OrderByDescending(u => u.Points).ThenBy(u => u.FullName).Take(200)
+            .Select(u => new CustomerRow(u.Id, u.FullName, u.Email, u.PhoneNumber, u.Points, db.Orders.Count(o => o.UserId == u.Id)))
+            .ToListAsync();
+        if (selected is not null)
+        {
+            selected = customers.FirstOrDefault(c => c.Id == selected.Id) ?? selected;
+            history = await Points.HistoryAsync(selected.Id);
+        }
+    }
+
+    private async Task Select(CustomerRow c)
+    {
+        selected = c;
+        setValue = c.Points;
+        info = null;
+        notifTitle = null;
+        notifMessage = null;
+        history = await Points.HistoryAsync(c.Id);
+    }
+
+    private async Task Adjust(int delta)
+    {
+        if (selected is null) return;
+        await Points.AdjustAsync(selected.Id, delta, string.IsNullOrWhiteSpace(reason) ? "تعديل يدوي من الإدارة" : reason, staffId);
+        reason = null;
+    }
+
+    private async Task SetBalance()
+    {
+        if (selected is null) return;
+        await Points.SetAsync(selected.Id, setValue, string.IsNullOrWhiteSpace(reason) ? "تحديد الرصيد من الإدارة" : reason, staffId);
+        reason = null;
+    }
+
+    private async Task SendNotification()
+    {
+        if (selected is null) return;
+        await Notifications.SendAsync(selected.Id, notifTitle!, notifMessage!);
+        info = "✅ تم إرسال الإشعار.";
+        notifTitle = notifMessage = null;
+    }
+
+    private async Task OnPoints(string _)
+    {
+        await InvokeAsync(async () =>
+        {
+            await Load();
+            if (selected is not null) setValue = selected.Points;
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => Live.PointsChanged -= OnPoints;
+}

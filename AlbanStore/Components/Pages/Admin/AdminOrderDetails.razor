@@ -1,0 +1,97 @@
+﻿@page "/admin/orders/{Id:int}"
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject OrderService Orders
+@inject LiveEvents Live
+@inject StoreSettings Store
+
+<PageTitle>طلب #@Id</PageTitle>
+
+@if (order is null)
+{
+    <p class="text-muted">الطلب غير موجود.</p>
+}
+else
+{
+    <a href="/admin/orders" class="small">← الطلبات</a>
+    <div class="d-flex justify-content-between align-items-center my-2 flex-wrap gap-2">
+        <h1 class="h3 fw-bold m-0">طلب #@order.Id</h1>
+        <span class="badge fs-6 @order.Status.Badge()">@order.Status.Label()</span>
+    </div>
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="card-soft">
+                <h2 class="h6 fw-bold">معلومات العميل</h2>
+                <div><span class="text-muted">الاسم:</span> @order.CustomerName</div>
+                <div><span class="text-muted">الهاتف:</span> <a dir="ltr" href="tel:@order.Phone">@order.Phone</a></div>
+                <div><span class="text-muted">العنوان:</span> @order.Address</div>
+                @if (!string.IsNullOrEmpty(order.Notes)) { <div><span class="text-muted">ملاحظات:</span> @order.Notes</div> }
+                <div><span class="text-muted">الحساب:</span> @order.User?.Email — ⭐ @order.User?.Points نقطة</div>
+                <div class="small text-muted mt-2">تاريخ الطلب: @order.CreatedAt.Local()</div>
+                @if (order.ConfirmedAt is DateTime c) { <div class="small text-muted">تاريخ التأكيد: @c.Local()</div> }
+
+                <div class="d-flex gap-2 flex-wrap mt-3">
+                    @if (order.Status == OrderStatus.Pending)
+                    {
+                        <button class="btn btn-success" @onclick="() => Set(OrderStatus.Confirmed)">✔ تأكيد الطلب (+@Store.PointsPerOrder ⭐)</button>
+                    }
+                    @if (order.Status == OrderStatus.Confirmed)
+                    {
+                        <button class="btn btn-primary" @onclick="() => Set(OrderStatus.Delivered)">🚚 تم التوصيل</button>
+                    }
+                    @if (order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
+                    {
+                        <button class="btn btn-outline-danger" @onclick="() => Set(OrderStatus.Cancelled)">إلغاء الطلب</button>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card-soft">
+                <h2 class="h6 fw-bold">المنتجات</h2>
+                <table class="table">
+                    <thead><tr><th>المنتج</th><th>السعر</th><th>الكمية</th><th>المجموع</th></tr></thead>
+                    <tbody>
+                        @foreach (var i in order.Items)
+                        {
+                            <tr><td>@i.ProductName</td><td>@Store.Money(i.UnitPrice)</td><td>@i.Quantity</td><td>@Store.Money(i.UnitPrice * i.Quantity)</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><th colspan="3">الإجمالي</th><th class="text-brand">@Store.Money(order.Total)</th></tr></tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private Order? order;
+    private string staffId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        staffId = (await AuthState).User.Id()!;
+        Live.OrderChanged += OnChanged;
+    }
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        order = await db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.User)
+            .FirstOrDefaultAsync(o => o.Id == Id);
+    }
+
+    private Task Set(OrderStatus s) => Orders.SetStatusAsync(Id, s, staffId);
+
+    private async Task OnChanged(int id)
+    {
+        if (id != Id) return;
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.OrderChanged -= OnChanged;
+}

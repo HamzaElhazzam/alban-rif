@@ -1,0 +1,21 @@
+<section class="product-section">
+    <div class="section-head">
+        <h2>@Title</h2>
+        @if (!string.IsNullOrEmpty(MoreLink))
+        {
+            <a href="@MoreLink" class="see-all">عرض الكل ←</a>
+        }
+    </div>
+    <div class="product-scroller">
+        @foreach (var p in Products)
+        {
+            <ProductCard Product="p" />
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? MoreLink { get; set; }
+    [Parameter] public IEnumerable<Product> Products { get; set; } = [];
+}

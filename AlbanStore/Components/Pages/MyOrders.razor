@@ -1,0 +1,62 @@
+﻿@page "/account/orders"
+@attribute [Authorize]
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject LiveEvents Live
+@inject StoreSettings Store
+
+<PageTitle>طلباتي</PageTitle>
+
+<div class="container py-4" style="max-width:900px">
+    <h1 class="page-title">📦 طلباتي</h1>
+    @if (orders.Count == 0)
+    {
+        <div class="card-soft text-center py-5">
+            <p class="text-muted">لم تقم بأي طلب بعد.</p>
+            <a class="btn btn-brand" href="/">تسوق الآن</a>
+        </div>
+    }
+    else
+    {
+        <div class="card-soft p-0">
+            @foreach (var o in orders)
+            {
+                <a class="order-line" href="@($"/account/orders/{o.Id}")">
+                    <div>
+                        <b>طلب #@o.Id</b>
+                        <div class="small text-muted">@o.CreatedAt.Local()</div>
+                    </div>
+                    <span class="badge @o.Status.Badge()">@o.Status.Label()</span>
+                    <b>@Store.Money(o.Total)</b>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private List<Order> orders = [];
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await AuthState).User.Id()!;
+        await Load();
+        Live.OrderChanged += OnOrderChanged;
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        orders = await db.Orders.AsNoTracking().Where(o => o.UserId == userId)
+            .OrderByDescending(o => o.CreatedAt).ToListAsync();
+    }
+
+    private async Task OnOrderChanged(int _)
+    {
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.OrderChanged -= OnOrderChanged;
+}

@@ -1,0 +1,58 @@
+@page "/notifications"
+@attribute [Authorize]
+@implements IDisposable
+@inject NotificationService Notifications
+@inject LiveEvents Live
+
+<PageTitle>الإشعارات</PageTitle>
+
+<div class="container py-4" style="max-width:800px">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="page-title m-0">🔔 الإشعارات</h1>
+        @if (items.Any(n => !n.IsRead))
+        {
+            <button class="btn btn-sm btn-outline-brand" @onclick="MarkAll">تعليم الكل كمقروء</button>
+        }
+    </div>
+
+    @if (items.Count == 0)
+    {
+        <div class="card-soft text-center text-muted py-5">لا توجد إشعارات بعد.</div>
+    }
+    @foreach (var n in items)
+    {
+        <div class="notif @(n.IsRead ? "" : "unread")">
+            <div class="d-flex justify-content-between">
+                <b>@n.Title</b>
+                <small class="text-muted">@n.CreatedAt.Local()</small>
+            </div>
+            <div class="mt-1" style="white-space:pre-line">@n.Message</div>
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private List<Notification> items = [];
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await AuthState).User.Id()!;
+        items = await Notifications.GetForUserAsync(userId);
+        Live.NotificationCreated += OnCreated;
+    }
+
+    private async Task MarkAll()
+    {
+        await Notifications.MarkAllReadAsync(userId);
+    }
+
+    private async Task OnCreated(string id)
+    {
+        if (id != userId) return;
+        await InvokeAsync(async () => { items = await Notifications.GetForUserAsync(userId); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.NotificationCreated -= OnCreated;
+}

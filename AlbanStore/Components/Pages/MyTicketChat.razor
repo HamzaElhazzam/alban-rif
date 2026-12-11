@@ -1,0 +1,63 @@
+﻿@page "/tickets/{Id:int}"
+@attribute [Authorize]
+@implements IDisposable
+@inject TicketService Tickets
+@inject LiveEvents Live
+
+<PageTitle>تذكرة #@Id</PageTitle>
+
+<div class="container py-4" style="max-width:850px">
+    @if (ticket is null)
+    {
+        <p class="text-muted text-center py-5">التذكرة غير موجودة.</p>
+    }
+    else
+    {
+        <a href="/tickets" class="small">← كل التذاكر</a>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 my-2">
+            <h1 class="h4 fw-bold m-0">#@ticket.Id — @ticket.Subject</h1>
+            <span class="badge fs-6 @ticket.Status.Badge()">@ticket.Status.Label()</span>
+        </div>
+        <p class="small text-muted">
+            @if (ticket.AssignedTo is not null)
+            {
+                <span>👤 يتابع معك: <b>@ticket.AssignedTo.FullName</b></span>
+            }
+            else
+            {
+                <span>⏳ سيتم إسناد تذكرتك لأحد أعضاء فريقنا قريباً.</span>
+            }
+        </p>
+        <TicketChat TicketId="ticket.Id" CurrentUserId="@userId" Closed="ticket.Status == TicketStatus.Closed" />
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private Ticket? ticket;
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await AuthState).User.Id()!;
+        Live.TicketChanged += OnChanged;
+    }
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        var t = await Tickets.GetAsync(Id);
+        // Customers only see their own tickets.
+        ticket = t is not null && t.CustomerId == userId ? t : null;
+    }
+
+    private async Task OnChanged(int ticketId)
+    {
+        if (ticketId != Id) return;
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.TicketChanged -= OnChanged;
+}

@@ -1,0 +1,69 @@
+﻿@page "/admin/tickets/{Id:int}"
+@implements IDisposable
+@inject TicketService Tickets
+@inject LiveEvents Live
+
+<PageTitle>تذكرة #@Id</PageTitle>
+
+@if (ticket is null)
+{
+    <p class="text-muted">التذكرة غير موجودة أو غير مسندة إليك.</p>
+}
+else
+{
+    <a href="/admin/tickets" class="small">← التذاكر</a>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 my-2">
+        <h1 class="h4 fw-bold m-0">#@ticket.Id — @ticket.Subject</h1>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge fs-6 @ticket.Status.Badge()">@ticket.Status.Label()</span>
+            @if (ticket.Status == TicketStatus.Closed)
+            {
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => Tickets.ReopenAsync(Id)">إعادة فتح</button>
+            }
+            else
+            {
+                <button class="btn btn-sm btn-outline-danger" @onclick="() => Tickets.CloseAsync(Id)">إغلاق التذكرة</button>
+            }
+        </div>
+    </div>
+    <p class="small text-muted">
+        العميل: <b>@ticket.Customer?.FullName</b> <span dir="ltr">@ticket.Customer?.PhoneNumber</span> —
+        المسؤول: <b>@(ticket.AssignedTo?.FullName ?? "غير مسندة")</b>
+    </p>
+    <TicketChat TicketId="ticket.Id" CurrentUserId="@userId" IsOwner="isOwner"
+                Closed="ticket.Status == TicketStatus.Closed"
+                CanWrite="isOwner || ticket.AssignedToId == userId" />
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private Ticket? ticket;
+    private string userId = "";
+    private bool isOwner;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        userId = user.Id()!;
+        isOwner = user.IsOwner();
+        Live.TicketChanged += OnChanged;
+    }
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        var t = await Tickets.GetAsync(Id);
+        // Managers only see the tickets assigned to them.
+        ticket = t is not null && TicketService.CanAccess(t, userId, isOwner) ? t : null;
+    }
+
+    private async Task OnChanged(int id)
+    {
+        if (id != Id) return;
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.TicketChanged -= OnChanged;
+}

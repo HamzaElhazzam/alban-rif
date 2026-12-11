@@ -1,0 +1,192 @@
+@page "/admin/products"
+@attribute [Authorize(Roles = Roles.Owner)]
+@using System.ComponentModel.DataAnnotations
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IWebHostEnvironment Env
+@inject StoreSettings Store
+
+<PageTitle>المنتجات</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h3 fw-bold m-0">🧈 المنتجات</h1>
+    <button class="btn btn-brand" @onclick="New">+ منتج جديد</button>
+</div>
+
+@if (edit is not null)
+{
+    <div class="card-soft mb-3">
+        <h2 class="h5 fw-bold">@(edit.Id == 0 ? "منتج جديد" : "تعديل المنتج")</h2>
+        <EditForm Model="edit" OnValidSubmit="Save" FormName="product-edit">
+            <DataAnnotationsValidator />
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <label class="form-label">الاسم</label>
+                    <InputText class="form-control" @bind-Value="edit.Name" />
+                    <ValidationMessage For="() => edit.Name" class="text-danger small" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">القسم</label>
+                    <InputSelect class="form-select" @bind-Value="edit.CategoryId">
+                        @foreach (var c in categories) { <option value="@c.Id">@c.Name</option> }
+                    </InputSelect>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">السعر (@Store.Currency)</label>
+                    <InputNumber class="form-control" @bind-Value="edit.Price" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">السعر القديم (اختياري)</label>
+                    <InputNumber class="form-control" @bind-Value="edit.OldPrice" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">نهاية العرض (اختياري)</label>
+                    <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="edit.OfferEndsLocal" />
+                </div>
+                <div class="col-md-3 d-flex flex-column justify-content-end gap-1">
+                    <div class="form-check"><InputCheckbox class="form-check-input" id="instock" @bind-Value="edit.InStock" /><label class="form-check-label" for="instock">متوفر في المخزون</label></div>
+                    <div class="form-check"><InputCheckbox class="form-check-input" id="active" @bind-Value="edit.IsActive" /><label class="form-check-label" for="active">ظاهر في المتجر</label></div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">الوصف</label>
+                    <InputTextArea class="form-control" rows="2" @bind-Value="edit.Description" />
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label">الصورة</label>
+                    <InputFile class="form-control" accept="image/*" OnChange="Upload" />
+                    @if (uploadError is not null) { <div class="text-danger small">@uploadError</div> }
+                </div>
+                <div class="col-md-4">
+                    @if (!string.IsNullOrEmpty(edit.ImageUrl)) { <img src="@edit.ImageUrl" alt="" style="height:70px;border-radius:8px" /> }
+                </div>
+            </div>
+            <div class="mt-3 d-flex gap-2">
+                <button class="btn btn-brand" type="submit">💾 حفظ</button>
+                <button class="btn btn-outline-secondary" type="button" @onclick="() => edit = null">إلغاء</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+<div class="card-soft p-0">
+    <div class="table-responsive">
+        <table class="table align-middle m-0">
+            <thead><tr><th></th><th>المنتج</th><th>القسم</th><th>السعر</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var p in products)
+                {
+                    <tr class="@(p.IsActive ? "" : "opacity-50")">
+                        <td><img src="@(p.ImageUrl ?? "/img/butter.svg")" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:8px" /></td>
+                        <td class="fw-bold">@p.Name</td>
+                        <td>@p.Category?.Name</td>
+                        <td>@Store.Money(p.Price) @if (p.OldPrice is > 0) { <s class="small text-muted">@Store.Money(p.OldPrice.Value)</s> }</td>
+                        <td>
+                            @if (!p.IsActive) { <span class="badge bg-secondary">مخفي</span> }
+                            else if (!p.InStock) { <span class="badge bg-danger">نفذ المخزون</span> }
+                            else { <span class="badge bg-success">متوفر</span> }
+                        </td>
+                        <td><button class="btn btn-sm btn-outline-brand" @onclick="() => Edit(p)">تعديل</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private List<Product> products = [];
+    private List<Category> categories = [];
+    private ProductForm? edit;
+    private string? uploadError;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        categories = await db.Categories.AsNoTracking().OrderBy(c => c.SortOrder).ToListAsync();
+        products = await db.Products.AsNoTracking().Include(p => p.Category).OrderBy(p => p.CategoryId).ThenBy(p => p.Id).ToListAsync();
+    }
+
+    private void New() => edit = new ProductForm { CategoryId = categories.FirstOrDefault()?.Id ?? 0 };
+
+    private void Edit(Product p) => edit = new ProductForm
+    {
+        Id = p.Id, Name = p.Name, Description = p.Description, Price = p.Price, OldPrice = p.OldPrice,
+        ImageUrl = p.ImageUrl, InStock = p.InStock, IsActive = p.IsActive, CategoryId = p.CategoryId,
+        OfferEndsLocal = p.OfferEndsAt?.ToLocalTime()
+    };
+
+    private async Task Upload(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        // The change event also fires with no file (e.g. the picker was cancelled);
+        // e.File throws in that case, so check the count first.
+        if (e.FileCount == 0 || edit is null) return;
+
+        var file = e.File;
+        const long maxSize = 3 * 1024 * 1024;
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp" or ".gif"))
+        {
+            uploadError = "صيغة الصورة غير مدعومة.";
+            return;
+        }
+        if (file.Size > maxSize)
+        {
+            uploadError = "حجم الصورة كبير جداً (الحد 3MB).";
+            return;
+        }
+
+        var dir = Path.Combine(Env.WebRootPath, "uploads");
+        Directory.CreateDirectory(dir);
+        var fileName = $"{Guid.NewGuid():N}{ext}";
+        var fullPath = Path.Combine(dir, fileName);
+        try
+        {
+            await using (var fs = File.Create(fullPath))
+            {
+                await file.OpenReadStream(maxAllowedSize: maxSize).CopyToAsync(fs);
+            }
+            edit.ImageUrl = $"/uploads/{fileName}";
+        }
+        catch (IOException)
+        {
+            // Don't leave a half-written file behind.
+            try { File.Delete(fullPath); } catch { }
+            uploadError = "تعذر رفع الصورة، حاول مرة أخرى.";
+        }
+    }
+
+    private async Task Save()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var p = edit!.Id == 0 ? new Product() : await db.Products.FirstAsync(x => x.Id == edit.Id);
+        p.Name = edit.Name.Trim();
+        p.Description = edit.Description;
+        p.Price = edit.Price;
+        p.OldPrice = edit.OldPrice is > 0 ? edit.OldPrice : null;
+        p.ImageUrl = edit.ImageUrl;
+        p.InStock = edit.InStock;
+        p.IsActive = edit.IsActive;
+        p.CategoryId = edit.CategoryId;
+        p.OfferEndsAt = edit.OfferEndsLocal?.ToUniversalTime();
+        if (p.Id == 0) db.Products.Add(p);
+        await db.SaveChangesAsync();
+        edit = null;
+        await Load();
+    }
+
+    private sealed class ProductForm
+    {
+        public int Id { get; set; }
+        [Required(ErrorMessage = "الاسم مطلوب"), StringLength(200)] public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        [Range(0.01, 1_000_000, ErrorMessage = "السعر غير صحيح")] public decimal Price { get; set; }
+        public decimal? OldPrice { get; set; }
+        public string? ImageUrl { get; set; }
+        public bool InStock { get; set; } = true;
+        public bool IsActive { get; set; } = true;
+        public int CategoryId { get; set; }
+        public DateTime? OfferEndsLocal { get; set; }
+    }
+}

@@ -1,0 +1,135 @@
+@page "/admin/staff"
+@attribute [Authorize(Roles = Roles.Owner)]
+@using Microsoft.AspNetCore.Identity
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IServiceScopeFactory ScopeFactory
+
+<PageTitle>الفريق والأدوار</PageTitle>
+
+<h1 class="h3 fw-bold mb-1">🛡️ الفريق والأدوار</h1>
+<p class="text-muted">
+    <b>المالك</b>: كل الصلاحيات (الطلبات، التذاكر وإسنادها، النقاط، المنتجات، الفريق).
+    <b>المدير</b>: تأكيد الطلبات والرد على التذاكر المسندة إليه.
+    <b>العميل</b>: الشراء، النقاط، فتح التذاكر.
+</p>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card-soft p-0">
+            <table class="table align-middle m-0">
+                <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var s in staff)
+                    {
+                        <tr>
+                            <td class="fw-bold">@s.FullName</td>
+                            <td>@s.Email</td>
+                            <td><span class="badge @(s.Role == Roles.Owner ? "bg-dark" : "bg-success")">@(s.Role == Roles.Owner ? "مالك" : "مدير")</span></td>
+                            <td>
+                                @if (s.Role == Roles.Manager)
+                                {
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Demote(s.Id)">سحب صلاحية المدير</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card-soft">
+            <h2 class="h5 fw-bold">إضافة مدير جديد</h2>
+            <input class="form-control mb-2" placeholder="الاسم الكامل" @bind="name" />
+            <input class="form-control mb-2" dir="ltr" placeholder="email@example.com" @bind="email" />
+            <input class="form-control mb-2" dir="ltr" placeholder="رقم الهاتف" @bind="phone" />
+            <input class="form-control mb-2" dir="ltr" type="password" placeholder="كلمة المرور (6 أحرف على الأقل)" @bind="password" />
+            <button class="btn btn-brand" @onclick="CreateManager">إنشاء حساب المدير</button>
+            <hr />
+            <h2 class="h6 fw-bold">أو ترقية حساب موجود إلى مدير</h2>
+            <div class="input-group">
+                <input class="form-control" dir="ltr" placeholder="البريد الإلكتروني للحساب" @bind="promoteEmail" />
+                <button class="btn btn-outline-brand" @onclick="Promote">ترقية</button>
+            </div>
+            @if (msg is not null) { <div class="small mt-2 @(ok ? "text-success" : "text-danger")">@msg</div> }
+        </div>
+    </div>
+</div>
+
+@code {
+    private record StaffRow(string Id, string FullName, string? Email, string Role);
+    private List<StaffRow> staff = [];
+    private string? name, email, phone, password, promoteEmail, msg;
+    private bool ok;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        staff = await (from u in db.Users
+                       join ur in db.UserRoles on u.Id equals ur.UserId
+                       join r in db.Roles on ur.RoleId equals r.Id
+                       where r.Name == Roles.Owner || r.Name == Roles.Manager
+                       orderby r.Name descending, u.FullName
+                       select new StaffRow(u.Id, u.FullName, u.Email, r.Name!)).ToListAsync();
+    }
+
+    // UserManager is scoped and not thread-safe; use a fresh scope per operation.
+    private async Task WithUserManager(Func<UserManager<ApplicationUser>, Task> action)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        await action(scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>());
+    }
+
+    private async Task CreateManager()
+    {
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            (ok, msg) = (false, "الاسم والبريد وكلمة المرور مطلوبة.");
+            return;
+        }
+        await WithUserManager(async um =>
+        {
+            var user = new ApplicationUser { UserName = email.Trim(), Email = email.Trim(), FullName = name.Trim(), PhoneNumber = phone, EmailConfirmed = true };
+            var result = await um.CreateAsync(user, password);
+            if (!result.Succeeded)
+            {
+                (ok, msg) = (false, string.Join(" ", result.Errors.Select(e => e.Description)));
+                return;
+            }
+            await um.AddToRoleAsync(user, Roles.Manager);
+            (ok, msg) = (true, "✅ تم إنشاء حساب المدير.");
+            name = email = phone = password = null;
+        });
+        await Load();
+    }
+
+    private async Task Promote()
+    {
+        if (string.IsNullOrWhiteSpace(promoteEmail)) return;
+        await WithUserManager(async um =>
+        {
+            var user = await um.FindByEmailAsync(promoteEmail.Trim());
+            if (user is null) { (ok, msg) = (false, "لا يوجد حساب بهذا البريد."); return; }
+            if (await um.IsInRoleAsync(user, Roles.Customer)) await um.RemoveFromRoleAsync(user, Roles.Customer);
+            if (!await um.IsInRoleAsync(user, Roles.Manager)) await um.AddToRoleAsync(user, Roles.Manager);
+            (ok, msg) = (true, $"✅ أصبح {user.FullName} مديراً. يجب عليه تسجيل الخروج والدخول من جديد.");
+            promoteEmail = null;
+        });
+        await Load();
+    }
+
+    private async Task Demote(string userId)
+    {
+        await WithUserManager(async um =>
+        {
+            var user = await um.FindByIdAsync(userId);
+            if (user is null) return;
+            await um.RemoveFromRoleAsync(user, Roles.Manager);
+            await um.AddToRoleAsync(user, Roles.Customer);
+            (ok, msg) = (true, $"تم سحب صلاحية المدير من {user.FullName}.");
+        });
+        await Load();
+    }
+}

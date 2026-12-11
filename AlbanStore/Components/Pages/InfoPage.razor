@@ -1,0 +1,40 @@
+@page "/pages/{Slug}"
+@inject StoreSettings Store
+
+<PageTitle>@title</PageTitle>
+
+<div class="container py-5" style="max-width:800px">
+    <div class="card-soft">
+        <h1 class="h3 fw-bold mb-3">@title</h1>
+        @switch (Slug)
+        {
+            case "wholesale":
+                <p>نوفر أسعاراً خاصة للمحلات والمطاعم والطلبات الكبيرة.</p>
+                <p>لطلبات الجملة افتح <a href="/tickets">تذكرة دعم</a> أو تواصل معنا مباشرة عبر واتساب:</p>
+                <a class="btn btn-success" href="https://wa.me/@Store.WhatsApp" target="_blank" rel="noopener">تواصل عبر واتساب</a>
+                break;
+            case "privacy":
+                <p>نحترم خصوصيتك. نستخدم اسمك ورقم هاتفك وعنوانك فقط لتوصيل طلباتك والتواصل معك بخصوصها، ولا نشاركها مع أي طرف ثالث.</p>
+                <p>يمكنك طلب حذف بياناتك في أي وقت عبر تذكرة دعم.</p>
+                break;
+            case "terms":
+                <p>باستخدامك للموقع فإنك توافق على أن جميع الطلبات تخضع للتأكيد الهاتفي قبل الشحن.</p>
+                <p>تُمنح نقطة واحدة عن كل طلب مؤكد، ويحق للمتجر تعديل نظام النقاط والهدايا في أي وقت.</p>
+                break;
+            default:
+                <p>الصفحة غير موجودة.</p>
+                break;
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    private string title => Slug switch
+    {
+        "wholesale" => "طلبات الجملة",
+        "privacy" => "سياسة الخصوصية",
+        "terms" => "شروط الاستخدام",
+        _ => "صفحة"
+    };
+}

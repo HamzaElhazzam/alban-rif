@@ -1,0 +1,34 @@
+@page "/search"
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>البحث</PageTitle>
+
+<div class="container py-4">
+    <h1 class="page-title">نتائج البحث عن: "@Q"</h1>
+    @if (results.Count == 0)
+    {
+        <p class="text-muted">لم نجد أي منتج مطابق.</p>
+    }
+    <div class="product-grid">
+        @foreach (var p in results)
+        {
+            <ProductCard Product="p" />
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Q { get; set; }
+    private List<Product> results = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        results = [];
+        if (string.IsNullOrWhiteSpace(Q)) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var term = Q.Trim();
+        results = await db.Products.AsNoTracking()
+            .Where(p => p.IsActive && (p.Name.Contains(term) || (p.Description != null && p.Description.Contains(term))))
+            .ToListAsync();
+    }
+}

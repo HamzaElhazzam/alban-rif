@@ -1,0 +1,120 @@
+﻿@page "/admin/tickets"
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject TicketService Tickets
+@inject LiveEvents Live
+
+<PageTitle>التذاكر</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h3 fw-bold m-0">🎫 التذاكر</h1>
+    <div class="btn-group">
+        <button class="btn btn-sm @(showClosed ? "btn-outline-secondary" : "btn-brand")" @onclick="() => Toggle(false)">المفتوحة</button>
+        <button class="btn btn-sm @(showClosed ? "btn-brand" : "btn-outline-secondary")" @onclick="() => Toggle(true)">المغلقة</button>
+    </div>
+</div>
+
+@if (!isOwner)
+{
+    <p class="text-muted small">تظهر هنا التذاكر التي أسندها إليك المالك. أي رسالة جديدة تظهر مباشرة.</p>
+}
+
+<div class="card-soft p-0">
+    <div class="table-responsive">
+        <table class="table align-middle m-0">
+            <thead><tr><th>#</th><th>الموضوع</th><th>العميل</th><th>الحالة</th><th>المسؤول</th><th></th></tr></thead>
+            <tbody>
+                @if (tickets.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-muted py-4">لا توجد تذاكر.</td></tr>
+                }
+                @foreach (var t in tickets)
+                {
+                    <tr>
+                        <td>#@t.Id<div class="small text-muted">@t.CreatedAt.Local()</div></td>
+                        <td class="fw-bold">@t.Subject</td>
+                        <td>@t.Customer?.FullName<div class="small text-muted" dir="ltr">@t.Customer?.PhoneNumber</div></td>
+                        <td><span class="badge @t.Status.Badge()">@t.Status.Label()</span></td>
+                        <td style="min-width:200px">
+                            @if (isOwner && t.Status != TicketStatus.Closed)
+                            {
+                                <select class="form-select form-select-sm" value="@(t.AssignedToId ?? "")" @onchange="e => Assign(t.Id, e.Value?.ToString())">
+                                    <option value="">— اختر مسؤولاً —</option>
+                                    @foreach (var s in staff)
+                                    {
+                                        <option value="@s.Id">@s.FullName (@s.Role)</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                @(t.AssignedTo?.FullName ?? "—")
+                            }
+                        </td>
+                        <td><a class="btn btn-sm btn-brand" href="@($"/admin/tickets/{t.Id}")">💬 فتح المحادثة</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private record StaffOption(string Id, string FullName, string Role);
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    private List<Ticket> tickets = [];
+    private List<StaffOption> staff = [];
+    private bool isOwner, showClosed;
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        isOwner = user.IsOwner();
+        userId = user.Id()!;
+        if (isOwner) await LoadStaff();
+        await Load();
+        Live.TicketChanged += OnChanged;
+    }
+
+    private async Task LoadStaff()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        staff = await (from u in db.Users
+                       join ur in db.UserRoles on u.Id equals ur.UserId
+                       join r in db.Roles on ur.RoleId equals r.Id
+                       where r.Name == Roles.Manager || r.Name == Roles.Owner
+                       orderby r.Name, u.FullName
+                       select new StaffOption(u.Id, u.FullName, r.Name == Roles.Owner ? "مالك" : "مدير"))
+                      .ToListAsync();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var q = db.Tickets.AsNoTracking().Include(t => t.Customer).Include(t => t.AssignedTo).AsQueryable();
+        q = showClosed ? q.Where(t => t.Status == TicketStatus.Closed) : q.Where(t => t.Status != TicketStatus.Closed);
+        if (!isOwner) q = q.Where(t => t.AssignedToId == userId);
+        tickets = await q.OrderBy(t => t.Status).ThenByDescending(t => t.CreatedAt).ToListAsync();
+    }
+
+    private async Task Toggle(bool closed)
+    {
+        showClosed = closed;
+        await Load();
+    }
+
+    private async Task Assign(int ticketId, string? staffId)
+    {
+        if (string.IsNullOrEmpty(staffId)) return;
+        await Tickets.AssignAsync(ticketId, staffId);
+    }
+
+    private async Task OnChanged(int _)
+    {
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.TicketChanged -= OnChanged;
+}

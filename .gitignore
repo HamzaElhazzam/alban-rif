@@ -1,0 +1,23 @@
+# Build outputs
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.rsuser
+
+# Images uploaded from the admin dashboard (runtime data, not source)
+AlbanStore/wwwroot/uploads/
+
+# Local secrets / overrides
+appsettings.*.local.json
+*.env
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

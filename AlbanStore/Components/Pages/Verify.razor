@@ -1,0 +1,63 @@
+@page "/verify"
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>التحقق من المنتج</PageTitle>
+
+<div class="container py-5" style="max-width:560px">
+    <div class="card-soft text-center">
+        <div class="display-6 mb-2">🛡️</div>
+        <h1 class="h3 fw-bold">التحقق من المنتج</h1>
+        <p class="text-muted">أدخل كود الأمان المطبوع على العلبة للتأكد من أن المنتج أصلي.</p>
+        <div class="input-group input-group-lg my-3">
+            <input class="form-control text-center" placeholder="مثال: ALB-1001" @bind="code" @bind:event="oninput" @onkeydown="OnKey" />
+            <button class="btn btn-brand" @onclick="Check" disabled="@string.IsNullOrWhiteSpace(code)">تحقق</button>
+        </div>
+
+        @if (state == "ok")
+        {
+            <div class="alert alert-success">
+                ✅ <b>منتج أصلي</b>
+                @if (productName is not null) { <div>@productName</div> }
+                @if (checkCount > 1)
+                {
+                    <div class="small mt-1">⚠️ تم التحقق من هذا الكود @checkCount مرات. إذا كانت هذه أول مرة تتحقق منه، تواصل معنا.</div>
+                }
+            </div>
+        }
+        else if (state == "bad")
+        {
+            <div class="alert alert-danger">❌ الكود غير صحيح. قد يكون المنتج غير أصلي، تواصل معنا فوراً.</div>
+        }
+    </div>
+</div>
+
+@code {
+    private string? code;
+    private string? state;
+    private string? productName;
+    private int checkCount;
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Check();
+    }
+
+    private async Task Check()
+    {
+        if (string.IsNullOrWhiteSpace(code)) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var normalized = code.Trim().ToUpperInvariant();
+        var vc = await db.VerificationCodes.Include(v => v.Product).FirstOrDefaultAsync(v => v.Code == normalized);
+        if (vc is null)
+        {
+            state = "bad";
+            return;
+        }
+        vc.CheckCount++;
+        vc.FirstCheckedAt ??= DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        productName = vc.Product?.Name;
+        checkCount = vc.CheckCount;
+        state = "ok";
+    }
+}

@@ -1,0 +1,29 @@
+@inject StoreSettings Store
+
+<div class="points-card">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+            <div class="small opacity-75">رصيد نقاطك</div>
+            <div class="points-value">@Points <small>نقطة</small></div>
+        </div>
+        <div class="points-icon">⭐</div>
+    </div>
+    <div class="points-bar">
+        <div style="width:@(Percent)%"></div>
+    </div>
+    <div class="small mt-2">
+        @if (Points >= Store.RewardThreshold)
+        {
+            <span>🎁 مبروك! وصلت إلى @Store.RewardThreshold نقاط، سيتواصل معك فريقنا بخصوص هديتك.</span>
+        }
+        else
+        {
+            <span>باقي لك <b>@(Store.RewardThreshold - Points)</b> نقاط للحصول على هدية مجانية. كل طلب مؤكد = @Store.PointsPerOrder نقطة.</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Points { get; set; }
+    private int Percent => Math.Min(100, Store.RewardThreshold == 0 ? 100 : Points * 100 / Store.RewardThreshold);
+}
