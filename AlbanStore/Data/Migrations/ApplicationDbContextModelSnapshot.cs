@@ -17,7 +17,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211182321_GovernoratesAndRemoveVerification";
+    public override string LastMigrationId => "20261212175424_ManagerGovernoratesAndGuestOrders";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -64,10 +64,6 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset?>("LockoutEnd")
                     .HasColumnType("datetimeoffset");
-
-                b.Property<string>("ManagedGovernorate")
-                    .HasMaxLength(50)
-                    .HasColumnType("nvarchar(50)");
 
                 b.Property<string>("NormalizedEmail")
                     .HasMaxLength(256)
@@ -140,6 +136,20 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Categories");
+            });
+
+        modelBuilder.Entity("AlbanStore.Data.ManagerGovernorate", b =>
+            {
+                b.Property<string>("UserId")
+                    .HasColumnType("nvarchar(450)");
+
+                b.Property<string>("Governorate")
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)");
+
+                b.HasKey("UserId", "Governorate");
+
+                b.ToTable("ManagerGovernorates");
             });
 
         modelBuilder.Entity("AlbanStore.Data.Notification", b =>
@@ -218,6 +228,11 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("PointAwarded")
                     .HasColumnType("bit");
 
+                b.Property<string>("PublicToken")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
                 b.Property<int>("Status")
                     .HasColumnType("int");
 
@@ -226,12 +241,16 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("decimal(18,2)");
 
                 b.Property<string>("UserId")
-                    .IsRequired()
                     .HasColumnType("nvarchar(450)");
 
                 b.HasKey("Id");
 
+                b.HasIndex("CreatedAt");
+
                 b.HasIndex("Governorate");
+
+                b.HasIndex("PublicToken")
+                    .IsUnique();
 
                 b.HasIndex("Status");
 
@@ -649,6 +668,17 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUserTokens");
             });
 
+        modelBuilder.Entity("AlbanStore.Data.ManagerGovernorate", b =>
+            {
+                b.HasOne("AlbanStore.Data.ApplicationUser", "User")
+                    .WithMany("ManagedGovernorates")
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("User");
+            });
+
         modelBuilder.Entity("AlbanStore.Data.Notification", b =>
             {
                 b.HasOne("AlbanStore.Data.ApplicationUser", "User")
@@ -665,8 +695,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("AlbanStore.Data.ApplicationUser", "User")
                     .WithMany()
                     .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("User");
             });
@@ -799,6 +828,11 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("AlbanStore.Data.ApplicationUser", b =>
+            {
+                b.Navigation("ManagedGovernorates");
             });
 
         modelBuilder.Entity("AlbanStore.Data.Category", b =>

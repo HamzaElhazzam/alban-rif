@@ -13,7 +13,7 @@ public class CartItem
 
 /// <summary>
 /// Shopping cart for the current browser tab, persisted in (encrypted) localStorage so it
-/// survives page reloads. Anyone can fill the cart; placing the order requires login.
+/// survives page reloads. Anyone can fill the cart and place an order (members also earn points).
 /// </summary>
 public class CartService(ProtectedLocalStorage storage)
 {
@@ -27,7 +27,7 @@ public class CartService(ProtectedLocalStorage storage)
     public int Count => items.Sum(i => i.Quantity);
     public decimal Total => items.Sum(i => i.Price * i.Quantity);
 
-    /// <summary>Must be called after the first render (JS interop is not available while prerendering).</summary>ds
+    /// <summary>Must be called after the first render (JS interop is not available while prerendering).</summary>
     public async Task EnsureLoadedAsync()
     {
         if (loaded) return;

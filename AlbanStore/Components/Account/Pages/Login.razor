@@ -59,10 +59,18 @@
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
 
+    // Set by the social-login failure handler in Program.cs ("cancelled" = user pressed Cancel at Google/Facebook).
+    [SupplyParameterFromQuery(Name = "external")]
+    private string? ExternalResult { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         errorMessage = IdentityStatusMessage;
         IdentityStatusMessage = null;
+        if (ExternalResult == "cancelled")
+            errorMessage ??= "Error: تم إلغاء تسجيل الدخول. يمكنك المحاولة مرة أخرى أو استخدام البريد وكلمة المرور.";
+        else if (ExternalResult == "failed")
+            errorMessage ??= "Error: تعذّر تسجيل الدخول عبر الموقع الخارجي. حاول مرة أخرى.";
         Input ??= new();
 
         if (HttpMethods.IsGet(HttpContext.Request.Method))

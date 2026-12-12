@@ -14,6 +14,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
     public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<ManagerGovernorate> ManagerGovernorates => Set<ManagerGovernorate>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -23,7 +24,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.Property(u => u.FullName).HasMaxLength(150);
             e.Property(u => u.Address).HasMaxLength(500);
-            e.Property(u => u.ManagedGovernorate).HasMaxLength(50);
+        });
+
+        builder.Entity<ManagerGovernorate>(e =>
+        {
+            e.HasKey(m => new { m.UserId, m.Governorate });
+            e.HasOne(m => m.User).WithMany(u => u.ManagedGovernorates)
+                .HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Category>().HasIndex(c => c.Slug).IsUnique();
@@ -42,6 +49,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(o => o.Total).HasPrecision(18, 2);
             e.HasOne(o => o.User).WithMany().HasForeignKey(o => o.UserId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(o => o.Status);
+            e.HasIndex(o => o.CreatedAt);
+            e.HasIndex(o => o.PublicToken).IsUnique();
             e.HasIndex(o => o.Governorate);
         });
 

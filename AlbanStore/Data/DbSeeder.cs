@@ -87,8 +87,10 @@ public static class DbSeeder
             {
                 UserName = email, Email = email, EmailConfirmed = true,
                 FullName = fullName, PhoneNumber = phone,
-                ManagedGovernorate = managedGovernorate   // only on first creation; the owner changes it later
             };
+            // Only on first creation; the owner changes the assignment later.
+            if (managedGovernorate is not null)
+                user.ManagedGovernorates.Add(new ManagerGovernorate { Governorate = managedGovernorate });
             var result = await userManager.CreateAsync(user, password);
             if (!result.Succeeded)
                 throw new InvalidOperationException(string.Join("; ", result.Errors.Select(e => e.Description)));

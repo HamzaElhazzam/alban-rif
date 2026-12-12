@@ -1,0 +1,83 @@
+@page "/order/{Token}"
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject LiveEvents Live
+@inject StoreSettings Store
+
+<PageTitle>تم استلام طلبك</PageTitle>
+
+<div class="container py-4" style="max-width:800px">
+    @if (!loaded)
+    {
+        <p class="text-muted text-center py-5">جارٍ التحميل...</p>
+    }
+    else if (order is null)
+    {
+        <p class="text-muted text-center py-5">الطلب غير موجود.</p>
+    }
+    else
+    {
+        <div class="alert alert-success">
+            <b>🎉 تم استلام طلبك بنجاح!</b><br />
+            سنتصل بك على الرقم <span dir="ltr">@order.Phone</span> لتأكيد الطلب.
+        </div>
+        <div class="alert alert-info small">
+            🎁 لم تطلب بحساب، لذلك لا تحصل على نقاط على هذا الطلب.
+            <a href="/Account/Register" class="fw-bold">أنشئ حساباً</a> لتجمع النقاط في طلباتك القادمة.
+            <br />احتفظ برابط هذه الصفحة لمتابعة حالة طلبك.
+        </div>
+        <div class="card-soft">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h1 class="h4 fw-bold m-0">طلب #@order.Id</h1>
+                <span class="badge fs-6 @order.Status.Badge()">@order.Status.Label()</span>
+            </div>
+            <div class="row small mb-3">
+                <div class="col-md-4"><span class="text-muted">الاسم:</span> @order.CustomerName</div>
+                <div class="col-md-4"><span class="text-muted">الهاتف:</span> <span dir="ltr">@order.Phone</span></div>
+                <div class="col-md-4"><span class="text-muted">التاريخ:</span> @order.CreatedAt.Local()</div>
+                <div class="col-12 mt-1"><span class="text-muted">العنوان:</span> @order.Governorate — @order.Address</div>
+            </div>
+            <table class="table">
+                <thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th></tr></thead>
+                <tbody>
+                    @foreach (var i in order.Items)
+                    {
+                        <tr><td>@i.ProductName</td><td>@i.Quantity</td><td>@Store.Money(i.UnitPrice * i.Quantity)</td></tr>
+                    }
+                </tbody>
+                <tfoot><tr><th colspan="2">الإجمالي</th><th class="text-brand">@Store.Money(order.Total)</th></tr></tfoot>
+            </table>
+            <a href="/">← العودة للمتجر</a>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+    private Order? order;
+    private bool loaded;
+
+    protected override void OnInitialized() => Live.OrderChanged += OnOrderChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Load();
+        loaded = true;
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        // The unguessable token is the only way to open a guest order (ids are sequential).
+        order = await db.Orders.AsNoTracking().Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.PublicToken == Token && o.UserId == null);
+    }
+
+    private async Task OnOrderChanged(int orderId)
+    {
+        if (order is null || orderId != order.Id) return;
+        await InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    }
+
+    public void Dispose() => Live.OrderChanged -= OnOrderChanged;
+}

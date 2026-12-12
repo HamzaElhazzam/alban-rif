@@ -55,11 +55,16 @@ dotnet user-secrets set "Authentication:Facebook:AppSecret" "xxxx"
 
 ## Les rôles
 
-- **Owner**: kolchi — kol les commandes mn ga3 l-mohafadat, affectation dyal tickets, points, récompenses, produits, équipe (w ykhtar l-mohafada dyal kol manager).
-- **Manager**: mklef b **mohafada wa7da** (kaykhtarha l-Owner f `/admin/staff`). Kayched w kay-confirmi ghir les commandes dyal dik l-mohafada + chat m3a clients f tickets li t-affectaw lih. Bla mohafada = ma kayban lih walou.
-- **Customer**: chra (b login) w khtiar l-mohafada f checkout, points, notifications, tickets.
+- **Owner**: kolchi — kol les commandes mn ga3 l-mohafadat, affectation dyal tickets, points, récompenses, produits, équipe (w ykhtar l-mohafadat dyal kol manager).
+- **Manager**: mklef b **mohafada wa7da wla bzaf** (kaykhtarhom l-Owner f `/admin/staff`, "تعديل المحافظات"). Kayched w kay-confirmi ghir les commandes dyal dok l-mohafadat + chat m3a clients f tickets li t-affectaw lih. Bla mohafada = ma kayban lih walou.
+- **Customer**: points, notifications, tickets (khassou compte).
+- **Zayer (bla login)**: i9dr ychri w ykhtar l-mohafada f checkout, walakin **bla points**. Kayched rabit privé (`/order/{token}`) bach ytab3 l-commande. Points w récompenses ghir l-members.
 
-L-commande kat-mchi automatiquement l manager dyal l-mohafada li khtar l-client (`Order.Governorate` = `ApplicationUser.ManagedGovernorate`).
+L-commande kat-mchi automatiquement l manager dyal l-mohafada li khtar l-client (`Order.Governorate` ∈ `ManagerGovernorates`).
+
+## Les commandes b les jours
+
+F `/admin/orders` kayb9a l-default **lyoum**. Kayn: l-jour li 9bel/ba3d, date picker, "lyoum / lbarh / kolchi", w 7 ayam lli akhrin m3a 3adad d les commandes dyal kol nhar.
 
 ## Kifach khdam l-real-time
 

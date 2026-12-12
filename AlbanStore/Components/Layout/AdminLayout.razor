@@ -77,7 +77,7 @@
     private async Task LoadCounters()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var managed = isOwner || userId is null ? null : await db.ManagedGovernorateAsync(userId);
+        var managed = isOwner || userId is null ? [] : await db.ManagedGovernoratesAsync(userId);
         pendingOrders = await db.Orders.VisibleTo(isOwner, managed).CountAsync(o => o.Status == OrderStatus.Pending);
         openTickets = isOwner
             ? await db.Tickets.CountAsync(t => t.Status == TicketStatus.Open)

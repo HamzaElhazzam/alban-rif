@@ -140,9 +140,18 @@
 
         // Never silently attach a Google/Facebook login to an existing account that has the same email
         // (could be an account takeover, or a staff account). They must sign in with their password.
-        if (!string.IsNullOrEmpty(Input.Email) && await UserManager.FindByEmailAsync(Input.Email) is not null)
+        var existing = string.IsNullOrEmpty(Input.Email) ? null : await UserManager.FindByEmailAsync(Input.Email);
+        if (existing is not null)
         {
-            IdentityStatusMessage = "Error: هذا البريد الإلكتروني مسجل مسبقاً. سجّل الدخول بكلمة المرور.";
+            var providers = (await UserManager.GetLoginsAsync(existing)).Select(l => l.ProviderDisplayName ?? l.LoginProvider).ToList();
+            var hasPassword = await UserManager.HasPasswordAsync(existing);
+            var how = (hasPassword, providers.Count) switch
+            {
+                (true, > 0) => $"بكلمة المرور أو بـ {string.Join(" / ", providers)}",
+                (true, _) => "بكلمة المرور",
+                _ => $"بـ {string.Join(" / ", providers)}"
+            };
+            IdentityStatusMessage = $"Error: هذا البريد الإلكتروني مسجل مسبقاً. سجّل الدخول {how}، ثم من «حسابي ← ربط Google / Facebook» اربط {externalLoginInfo.ProviderDisplayName ?? externalLoginInfo.LoginProvider} بنفس الحساب.";
             RedirectManager.RedirectTo("Account/Login", new() { ["ReturnUrl"] = ReturnUrl });
         }
     }

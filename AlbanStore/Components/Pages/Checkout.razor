@@ -1,5 +1,4 @@
 @page "/checkout"
-@attribute [Authorize]
 @using System.ComponentModel.DataAnnotations
 @inject CartService Cart
 @inject OrderService Orders
@@ -29,6 +28,14 @@
             <div class="col-lg-7">
                 <div class="card-soft">
                     <h2 class="h5 fw-bold mb-3">يرجى إدخال معلوماتك لإكمال الطلب</h2>
+                    @if (userId is null)
+                    {
+                        <div class="alert alert-info py-2 small">
+                            🎁 يمكنك الطلب كزائر بدون حساب، لكن <b>النقاط والمكافآت للأعضاء فقط</b>.
+                            <a href="@($"Account/Login?ReturnUrl=%2Fcheckout")" class="fw-bold">سجّل الدخول</a>
+                            أو <a href="@($"Account/Register?ReturnUrl=%2Fcheckout")" class="fw-bold">أنشئ حساباً</a> لتجمع النقاط.
+                        </div>
+                    }
                     <EditForm Model="form" OnValidSubmit="Submit" FormName="checkout">
                         <DataAnnotationsValidator />
                         <div class="mb-3">
@@ -68,7 +75,9 @@
                         <button class="btn btn-brand btn-lg w-100" type="submit" disabled="@busy">
                             @(busy ? "جارٍ الإرسال..." : "تأكيد الطلب")
                         </button>
-                        <p class="small text-muted mt-2 mb-0">📞 سنتصل بك لتأكيد الطلب، وبعد التأكيد تحصل على @Store.PointsPerOrder نقطة.</p>
+                        <p class="small text-muted mt-2 mb-0">
+                            📞 سنتصل بك لتأكيد الطلب@(userId is null ? "." : $"، وبعد التأكيد تحصل على {Store.PointsPerOrder} نقطة.")
+                        </p>
                     </EditForm>
                 </div>
             </div>
@@ -99,13 +108,15 @@
     private FormModel form = new();
     private bool loaded, busy;
     private string? error;
-    private string userId = "";
+    private string? userId;   // null = guest
 
     protected override async Task OnInitializedAsync()
     {
-        userId = (await AuthState).User.Id()!;
+        userId = (await AuthState).User.Id();
+        if (userId is null) return;   // guest: empty form
         await using var db = await DbFactory.CreateDbContextAsync();
-        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId);
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null) { userId = null; return; }
         form.CustomerName = user.FullName;
         form.Phone = user.PhoneNumber ?? "";
         form.Address = user.Address ?? "";
@@ -133,7 +144,9 @@
             var order = await Orders.PlaceOrderAsync(userId,
                 new CheckoutForm(form.CustomerName, form.Phone, form.Governorate, form.Address, form.Notes), Cart.Items);
             await Cart.ClearAsync();
-            Nav.NavigateTo($"/account/orders/{order.Id}?placed=1");
+            Nav.NavigateTo(userId is null
+                ? $"/order/{order.PublicToken}"           // guest: private link with a secret token
+                : $"/account/orders/{order.Id}?placed=1");
         }
         catch (InvalidOperationException ex)
         {

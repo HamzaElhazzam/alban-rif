@@ -12,7 +12,8 @@ public class OrderService(
     NotificationService notifications,
     StoreSettings settings)
 {
-    public async Task<Order> PlaceOrderAsync(string userId, CheckoutForm form, IReadOnlyList<CartItem> cart)
+    /// <summary>Places an order. <paramref name="userId"/> is null for a guest (no account, so no loyalty points).</summary>
+    public async Task<Order> PlaceOrderAsync(string? userId, CheckoutForm form, IReadOnlyList<CartItem> cart)
     {
         if (cart.Count == 0) throw new InvalidOperationException("السلة فارغة");
         if (!Governorates.IsValid(form.Governorate)) throw new InvalidOperationException("يرجى اختيار المحافظة");
@@ -52,23 +53,26 @@ public class OrderService(
 
         db.Orders.Add(order);
 
-        // Remember the latest address/phone on the profile to pre-fill the next order.
-        var user = await db.Users.FirstAsync(u => u.Id == userId);
-        user.Address = order.Address;
-        user.PhoneNumber ??= order.Phone;
+        // Members: remember the latest address/phone on the profile to pre-fill the next order.
+        if (userId is not null)
+        {
+            var user = await db.Users.FirstAsync(u => u.Id == userId);
+            user.Address = order.Address;
+            user.PhoneNumber ??= order.Phone;
+        }
 
         await db.SaveChangesAsync();
         await live.RaiseOrderChanged(order.Id);
         return order;
     }
 
-    /// <summary>Owner: any order. Manager: only orders of their own governorate.</summary>
+    /// <summary>Owner: any order. Manager: only orders of the governorates assigned to them.</summary>
     private static async Task EnsureCanHandleAsync(ApplicationDbContext db, Order order, string staffId)
     {
         if (await db.IsOwnerAsync(staffId)) return;
-        var governorate = await db.ManagedGovernorateAsync(staffId);
-        if (string.IsNullOrEmpty(governorate) || governorate != order.Governorate)
-            throw new UnauthorizedAccessException("هذا الطلب ليس ضمن محافظتك.");
+        var governorates = await db.ManagedGovernoratesAsync(staffId);
+        if (!governorates.Contains(order.Governorate))
+            throw new UnauthorizedAccessException("هذا الطلب ليس ضمن محافظاتك.");
     }
 
     /// <summary>Staff confirms the order after calling the customer: grants the loyalty point.</summary>
@@ -81,11 +85,12 @@ public class OrderService(
 
         order.Status = OrderStatus.Confirmed;
         order.ConfirmedAt = DateTime.UtcNow;
-        var award = !order.PointAwarded;
-        order.PointAwarded = true;
+        // Guests have no account, so they earn no points.
+        var award = !order.PointAwarded && order.UserId is not null;
+        if (award) order.PointAwarded = true;
         await db.SaveChangesAsync();
 
-        if (award && settings.PointsPerOrder > 0)
+        if (award && order.UserId is not null && settings.PointsPerOrder > 0)
         {
             var balance = await points.AdjustAsync(order.UserId, settings.PointsPerOrder,
                 $"تأكيد الطلب رقم #{order.Id}", staffId, order.Id);
@@ -109,15 +114,16 @@ public class OrderService(
         if (status == OrderStatus.Cancelled && previous != OrderStatus.Cancelled)
         {
             // A cancelled order loses the point it earned.
-            if (order.PointAwarded)
+            if (order.PointAwarded && order.UserId is not null)
             {
                 order.PointAwarded = false;
                 await db.SaveChangesAsync();
                 await points.AdjustAsync(order.UserId, -settings.PointsPerOrder, $"إلغاء الطلب رقم #{order.Id}", staffId, order.Id);
             }
-            await notifications.SendAsync(order.UserId, "تم إلغاء الطلب", $"تم إلغاء طلبك رقم #{order.Id}. للاستفسار تواصل معنا عبر التذاكر.");
+            if (order.UserId is not null)
+                await notifications.SendAsync(order.UserId, "تم إلغاء الطلب", $"تم إلغاء طلبك رقم #{order.Id}. للاستفسار تواصل معنا عبر التذاكر.");
         }
-        else if (status == OrderStatus.Delivered)
+        else if (status == OrderStatus.Delivered && order.UserId is not null)
         {
             await notifications.SendAsync(order.UserId, "🚚 تم توصيل طلبك", $"تم توصيل طلبك رقم #{order.Id}. بالهناء والشفاء!");
         }

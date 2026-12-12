@@ -23,6 +23,18 @@ var authBuilder = builder.Services.AddAuthentication(options =>
 });
 authBuilder.AddIdentityCookies();
 
+// When the user presses "Cancel" at Google/Facebook (or the provider returns an error), go back to the
+// login page with a friendly message instead of an unhandled AuthenticationFailureException.
+static Task HandleSocialFailure(Microsoft.AspNetCore.Authentication.RemoteFailureContext context)
+{
+    var denied = context.Failure?.Message.Contains("denied", StringComparison.OrdinalIgnoreCase) == true
+        || context.Request.Query.ContainsKey("error_reason")
+        || context.Request.Query["error"] == "access_denied";
+    context.Response.Redirect("/Account/Login?external=" + (denied ? "cancelled" : "failed"));
+    context.HandleResponse();
+    return Task.CompletedTask;
+}
+
 // Social login. A provider is only switched on when its keys are configured
 // (user-secrets or environment variables, never commit real keys), so the site runs fine without them.
 var googleId = builder.Configuration["Authentication:Google:ClientId"];
@@ -33,6 +45,13 @@ if (!string.IsNullOrWhiteSpace(googleId) && !string.IsNullOrWhiteSpace(googleSec
     {
         o.ClientId = googleId;
         o.ClientSecret = googleSecret;
+        o.Events.OnRemoteFailure = HandleSocialFailure;
+        // Always show Google's account chooser, so a new customer can pick another account.
+        o.Events.OnRedirectToAuthorizationEndpoint = ctx =>
+        {
+            ctx.Response.Redirect(ctx.RedirectUri + "&prompt=select_account");
+            return Task.CompletedTask;
+        };
     });
 }
 
@@ -46,6 +65,7 @@ if (!string.IsNullOrWhiteSpace(facebookId) && !string.IsNullOrWhiteSpace(faceboo
         o.AppSecret = facebookSecret;
         o.Fields.Add("email");
         o.Fields.Add("name");
+        o.Events.OnRemoteFailure = HandleSocialFailure;
     });
 }
 

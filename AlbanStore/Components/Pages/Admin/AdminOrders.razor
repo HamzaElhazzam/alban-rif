@@ -9,14 +9,14 @@
 
 @if (!isOwner)
 {
-    <div class="alert @(string.IsNullOrEmpty(managed) ? "alert-warning" : "alert-info") py-2">
-        @if (string.IsNullOrEmpty(managed))
+    <div class="alert @(managed.Count == 0 ? "alert-warning" : "alert-info") py-2">
+        @if (managed.Count == 0)
         {
             <span>لم يتم إسناد محافظة لحسابك بعد، لذلك لا تظهر لك أي طلبات. تواصل مع المالك.</span>
         }
         else
         {
-            <span>📍 تظهر لك فقط طلبات محافظة <b>@managed</b>.</span>
+            <span>📍 تظهر لك فقط طلبات: <b>@string.Join("، ", managed)</b>.</span>
         }
     </div>
 }
@@ -43,6 +43,32 @@
     </div>
 </div>
 
+<div class="card-soft day-bar d-flex align-items-center flex-wrap gap-2 mb-3">
+    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ShiftDay(-1)" title="اليوم السابق">→</button>
+    <input type="date" class="form-control form-control-sm" style="max-width:170px" dir="ltr"
+           value="@(day?.ToString("yyyy-MM-dd"))" @onchange="OnDatePicked" />
+    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ShiftDay(1)" title="اليوم التالي" disabled="@(day is null || day >= DateTime.Today)">←</button>
+    <button class="btn btn-sm @(day == DateTime.Today ? "btn-brand" : "btn-outline-secondary")" @onclick="() => SetDay(DateTime.Today)">اليوم</button>
+    <button class="btn btn-sm @(day == DateTime.Today.AddDays(-1) ? "btn-brand" : "btn-outline-secondary")" @onclick="() => SetDay(DateTime.Today.AddDays(-1))">أمس</button>
+    <button class="btn btn-sm @(day is null ? "btn-brand" : "btn-outline-secondary")" @onclick="() => SetDay(null)">كل الأيام</button>
+    <span class="ms-auto fw-bold">
+        @(day is null ? "كل الأيام" : DayLabel(day.Value)) — @orders.Count طلب
+    </span>
+</div>
+
+@if (recentDays.Count > 0)
+{
+    <div class="d-flex gap-2 flex-wrap mb-3 small">
+        @foreach (var (d, n) in recentDays)
+        {
+            var dd = d;
+            <button class="btn btn-sm @(day == dd ? "btn-brand" : "btn-light border")" @onclick="() => SetDay(dd)">
+                @DayLabel(dd) <span class="badge bg-secondary">@n</span>
+            </button>
+        }
+    </div>
+}
+
 <div class="card-soft p-0">
     <div class="table-responsive">
         <table class="table align-middle m-0">
@@ -58,7 +84,7 @@
                 {
                     <tr>
                         <td><a href="@($"/admin/orders/{o.Id}")">#@o.Id</a><div class="small text-muted">@o.CreatedAt.Local()</div></td>
-                        <td>@o.CustomerName</td>
+                        <td>@o.CustomerName @if (o.UserId is null) { <span class="badge bg-secondary">زائر</span> }</td>
                         <td><a dir="ltr" href="tel:@o.Phone">@o.Phone</a></td>
                         <td class="small" style="max-width:220px"><span class="badge bg-secondary">@o.Governorate</span> @o.Address</td>
                         <td class="small">@string.Join("، ", o.Items.Select(i => $"{i.ProductName} ×{i.Quantity}"))</td>
@@ -67,7 +93,7 @@
                         <td class="text-nowrap">
                             @if (o.Status == OrderStatus.Pending)
                             {
-                                <button class="btn btn-sm btn-success" @onclick="() => Set(o.Id, OrderStatus.Confirmed)" disabled="@busy">✔ تأكيد (+@Store.PointsPerOrder ⭐)</button>
+                                <button class="btn btn-sm btn-success" @onclick="() => Set(o.Id, OrderStatus.Confirmed)" disabled="@busy">✔ تأكيد@(o.UserId is null ? "" : $" (+{Store.PointsPerOrder} ⭐)")</button>
                                 <button class="btn btn-sm btn-outline-danger" @onclick="() => Set(o.Id, OrderStatus.Cancelled)" disabled="@busy">إلغاء</button>
                             }
                             else if (o.Status == OrderStatus.Confirmed)
@@ -88,18 +114,42 @@
     [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
     private List<Order> orders = [];
     private OrderStatus? filter;
-    private string? govFilter, managed;
+    private string? govFilter;
+    private List<string> managed = [];
     private bool busy, isOwner;
     private string staffId = "";
+    // The day being viewed (local date). Null = every day.
+    private DateTime? day = DateTime.Today;
+    private List<(DateTime Day, int Count)> recentDays = [];
 
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
         staffId = user.Id()!;
         isOwner = user.IsOwner();
-        if (Enum.TryParse<OrderStatus>(StatusQuery, out var s)) filter = s;
+        if (Enum.TryParse<OrderStatus>(StatusQuery, out var s))
+        {
+            filter = s;
+            day = null;   // coming from "pending orders" on the dashboard: show them from every day
+        }
         await Load();
         Live.OrderChanged += OnChanged;
+    }
+
+    private static string DayLabel(DateTime d) =>
+        d == DateTime.Today ? "اليوم" : d == DateTime.Today.AddDays(-1) ? "أمس" : d.ToString("dd/MM/yyyy");
+
+    private async Task SetDay(DateTime? d) { day = d; await Load(); }
+    private async Task ShiftDay(int delta) { day = (day ?? DateTime.Today).AddDays(delta); await Load(); }
+
+    private async Task OnDatePicked(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var d))
+        {
+            day = d.Date;
+            await Load();
+        }
     }
 
     private async Task SetFilter(OrderStatus? s)
@@ -111,12 +161,26 @@
     private async Task Load()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        managed = isOwner ? null : await db.ManagedGovernorateAsync(staffId);
-        // Owner sees every order; a manager only the orders of their own governorate.
-        var q = db.Orders.AsNoTracking().Include(o => o.Items).VisibleTo(isOwner, managed);
+        managed = isOwner ? [] : await db.ManagedGovernoratesAsync(staffId);
+        // Owner sees every order; a manager only the orders of their assigned governorates.
+        var scoped = db.Orders.AsNoTracking().VisibleTo(isOwner, managed);
+        if (isOwner && !string.IsNullOrEmpty(govFilter)) scoped = scoped.Where(o => o.Governorate == govFilter);
+
+        // Quick day buttons: the last 7 days (that have orders) with their counts.
+        var since = DateTime.Today.AddDays(-6).ToUniversalTime();
+        var stamps = await scoped.Where(o => o.CreatedAt >= since).Select(o => o.CreatedAt).ToListAsync();
+        recentDays = stamps.GroupBy(t => t.ToLocalTime().Date).OrderByDescending(g => g.Key)
+            .Select(g => (g.Key, g.Count())).ToList();
+
+        IQueryable<Order> q = scoped.Include(o => o.Items);
         if (filter is not null) q = q.Where(o => o.Status == filter);
-        if (isOwner && !string.IsNullOrEmpty(govFilter)) q = q.Where(o => o.Governorate == govFilter);
-        orders = await q.OrderByDescending(o => o.CreatedAt).Take(200).ToListAsync();
+        if (day is DateTime d)
+        {
+            var from = d.Date.ToUniversalTime();      // local midnight -> UTC
+            var to = d.Date.AddDays(1).ToUniversalTime();
+            q = q.Where(o => o.CreatedAt >= from && o.CreatedAt < to);
+        }
+        orders = await q.OrderByDescending(o => o.CreatedAt).Take(500).ToListAsync();
     }
 
     private async Task SetGovFilter(ChangeEventArgs e)

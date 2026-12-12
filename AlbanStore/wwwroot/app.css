@@ -240,3 +240,7 @@ a.stat:hover { color: var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,.1); }
     color: white;
 }
 .blazor-error-boundary::after { content: "حدث خطأ."; }
+
+/* Staff page: governorate checkboxes in columns */
+.gov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .15rem .75rem; max-width: 420px; }
+.day-bar input[type=date] { min-width: 150px; }

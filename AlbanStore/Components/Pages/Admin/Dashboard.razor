@@ -10,14 +10,14 @@
 
 @if (!isOwner)
 {
-    <div class="alert @(string.IsNullOrEmpty(managed) ? "alert-warning" : "alert-info") py-2">
-        @if (string.IsNullOrEmpty(managed))
+    <div class="alert @(managed.Count == 0 ? "alert-warning" : "alert-info") py-2">
+        @if (managed.Count == 0)
         {
             <span>لم يتم إسناد محافظة لحسابك بعد، لذلك لا تظهر لك أي طلبات. تواصل مع المالك.</span>
         }
         else
         {
-            <span>📍 أنت مسؤول عن محافظة <b>@managed</b>، وتظهر لك طلباتها فقط.</span>
+            <span>📍 أنت مسؤول عن: <b>@string.Join("، ", managed)</b>، وتظهر لك طلباتها فقط.</span>
         }
     </div>
 }
@@ -99,7 +99,7 @@
     private List<ApplicationUser> rewardUsers = [];
     private bool isOwner;
     private string userId = "";
-    private string? managed;
+    private List<string> managed = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -118,8 +118,8 @@
         var startOfDay = DateTime.Today.ToUniversalTime();
         var startOfMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).ToUniversalTime();
 
-        managed = isOwner ? null : await db.ManagedGovernorateAsync(userId);
-        // Owner: all orders. Manager: only their governorate.
+        managed = isOwner ? [] : await db.ManagedGovernoratesAsync(userId);
+        // Owner: all orders. Manager: only their governorates.
         var visible = db.Orders.VisibleTo(isOwner, managed);
 
         pending = await visible.CountAsync(o => o.Status == OrderStatus.Pending);

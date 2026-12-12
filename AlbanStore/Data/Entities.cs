@@ -53,8 +53,11 @@ public enum OrderStatus
 public class Order
 {
     public int Id { get; set; }
-    public string UserId { get; set; } = "";
+    /// <summary>The customer's account. Null for a guest order (placed without an account): no loyalty points.</summary>
+    public string? UserId { get; set; }
     public ApplicationUser? User { get; set; }
+    /// <summary>Random secret so a guest can open their own confirmation page (order ids alone are guessable).</summary>
+    [MaxLength(40)] public string PublicToken { get; set; } = Guid.NewGuid().ToString("N");
 
     [MaxLength(150)] public string CustomerName { get; set; } = "";
     [MaxLength(30)] public string Phone { get; set; } = "";
@@ -138,6 +141,14 @@ public class TicketMessage
     public ApplicationUser? Sender { get; set; }
     [MaxLength(4000)] public string Content { get; set; } = "";
     public DateTime SentAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>A governorate handled by a manager. A manager can have several; the owner assigns them.</summary>
+public class ManagerGovernorate
+{
+    public string UserId { get; set; } = "";
+    public ApplicationUser? User { get; set; }
+    [MaxLength(50)] public string Governorate { get; set; } = "";
 }
 
 public class Review

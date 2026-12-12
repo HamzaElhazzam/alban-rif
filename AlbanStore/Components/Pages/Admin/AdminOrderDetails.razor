@@ -27,7 +27,14 @@ else
                 <div><span class="text-muted">المحافظة:</span> <span class="badge bg-secondary">@order.Governorate</span></div>
                 <div><span class="text-muted">العنوان:</span> @order.Address</div>
                 @if (!string.IsNullOrEmpty(order.Notes)) { <div><span class="text-muted">ملاحظات:</span> @order.Notes</div> }
-                <div><span class="text-muted">الحساب:</span> @order.User?.Email — ⭐ @order.User?.Points نقطة</div>
+                @if (order.User is not null)
+                {
+                    <div><span class="text-muted">الحساب:</span> @order.User.Email — ⭐ @order.User.Points نقطة</div>
+                }
+                else
+                {
+                    <div><span class="badge bg-secondary">طلب زائر</span> <span class="small text-muted">بدون حساب، لا توجد نقاط.</span></div>
+                }
                 <div class="small text-muted mt-2">تاريخ الطلب: @order.CreatedAt.Local()</div>
                 @if (order.ConfirmedAt is DateTime c) { <div class="small text-muted">تاريخ التأكيد: @c.Local()</div> }
 
@@ -85,7 +92,7 @@ else
     private async Task Load()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var managed = isOwner ? null : await db.ManagedGovernorateAsync(staffId);
+        var managed = isOwner ? [] : await db.ManagedGovernoratesAsync(staffId);
         // A manager opening an order of another governorate gets "not found".
         order = await db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.User)
             .VisibleTo(isOwner, managed)
