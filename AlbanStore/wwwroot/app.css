@@ -26,6 +26,18 @@ h1:focus { outline: none; }
 .btn-brand { background: var(--brand); color: #fff; border: none; font-weight: 700; }
 .btn-brand:hover, .btn-brand:focus { background: var(--brand-dark); color: #fff; }
 .btn-brand:disabled { background: #8fb5a0; color: #fff; }
+
+/* ---------- Social login ---------- */
+.social-login { margin-top: 1rem; }
+.social-divider { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .9rem; margin-bottom: .9rem; }
+.social-divider::before, .social-divider::after { content: ""; flex: 1; height: 1px; background: #e2e5e3; }
+.social-btn { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: .65rem 1rem; font-weight: 700; border: 1px solid #d5d9d7; background: #fff; color: #222; border-radius: 10px; }
+.social-btn:hover { background: #f6f7f6; }
+.social-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 800; color: #fff; font-size: .9rem; }
+.social-google .social-icon { background: #ea4335; }
+.social-facebook { background: #1877f2; color: #fff; border-color: #1877f2; }
+.social-facebook:hover { background: #166fe0; color: #fff; }
+.social-facebook .social-icon { background: #fff; color: #1877f2; }
 .btn-outline-brand { border: 2px solid var(--brand); color: var(--brand); font-weight: 700; background: transparent; }
 .btn-outline-brand:hover { background: var(--brand); color: #fff; }
 

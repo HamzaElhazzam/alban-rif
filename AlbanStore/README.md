@@ -30,6 +30,29 @@ Bach tbddl serveur SQL: `appsettings.json` → `ConnectionStrings:DefaultConnect
 - `PointsPerOrder` (default 1) — ch7al mn point f kol commande confirmée
 - `RewardThreshold` (default 10) — ch7al mn point bach ywsl l-hdiya
 
+## Login b Google / Facebook
+
+L-client y9der ydkhl b Google wla Facebook (bla password). Mn awel mra, kayban lih formulaire li kay-tlb mno
+l-ma3lomat l-nａa9sa (smiya, téléphone, adresse optionnelle) w kaytcreya lih compte b role Customer.
+Mn b3d kaydkhl direct. Ila l-email mskjjel déjà b password, kaytb3t l login b password (ma kat-linkiwch automatiquement, l-amane).
+
+Had l-boutons **ma kayban-ouch** 7tta tzid l-mafatih (les clés), w ma kat-committich-hom f Git:
+
+```powershell
+cd AlbanStore
+dotnet user-secrets set "Authentication:Google:ClientId" "xxxx.apps.googleusercontent.com"
+dotnet user-secrets set "Authentication:Google:ClientSecret" "xxxx"
+dotnet user-secrets set "Authentication:Facebook:AppId" "xxxx"
+dotnet user-secrets set "Authentication:Facebook:AppSecret" "xxxx"
+```
+
+- **Google**: https://console.cloud.google.com → APIs & Services → Credentials → *OAuth client ID* (Web application).
+  *Authorized redirect URI*: `https://localhost:7171/signin-google` (w `http://localhost:5136/signin-google` l-test).
+- **Facebook**: https://developers.facebook.com → Create App → *Facebook Login*.
+  *Valid OAuth Redirect URI*: `https://localhost:7171/signin-facebook`. Zid l-permission `email`.
+- F production: bddl l-domaine (`https://tonsite.com/signin-google`, `/signin-facebook`) w 7ett l-mafatih f environment variables
+  (`Authentication__Google__ClientId`...), machi f `appsettings.json`.
+
 ## Les rôles
 
 - **Owner**: kolchi — kol les commandes mn ga3 l-mohafadat, affectation dyal tickets, points, récompenses, produits, équipe (w ykhtar l-mohafada dyal kol manager).

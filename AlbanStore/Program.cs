@@ -16,12 +16,38 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IdentityRedirectManager>();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 
-builder.Services.AddAuthentication(options =>
+var authBuilder = builder.Services.AddAuthentication(options =>
+{
+    options.DefaultScheme = IdentityConstants.ApplicationScheme;
+    options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+});
+authBuilder.AddIdentityCookies();
+
+// Social login. A provider is only switched on when its keys are configured
+// (user-secrets or environment variables, never commit real keys), so the site runs fine without them.
+var googleId = builder.Configuration["Authentication:Google:ClientId"];
+var googleSecret = builder.Configuration["Authentication:Google:ClientSecret"];
+if (!string.IsNullOrWhiteSpace(googleId) && !string.IsNullOrWhiteSpace(googleSecret))
+{
+    authBuilder.AddGoogle(o =>
     {
-        options.DefaultScheme = IdentityConstants.ApplicationScheme;
-        options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
-    })
-    .AddIdentityCookies();
+        o.ClientId = googleId;
+        o.ClientSecret = googleSecret;
+    });
+}
+
+var facebookId =builder.Configuration["Authentication:Facebook:AppId"];
+var facebookSecret = builder.Configuration["Authentication:Facebook:AppSecret"];
+if (!string.IsNullOrWhiteSpace(facebookId) && !string.IsNullOrWhiteSpace(facebookSecret))
+{
+    authBuilder.AddFacebook(o =>
+    {
+        o.AppId = facebookId;
+        o.AppSecret = facebookSecret;
+        o.Fields.Add("email");
+        o.Fields.Add("name");
+    });
+}
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 // The factory gives each Blazor operation its own short-lived DbContext (safe with concurrent UI events);
