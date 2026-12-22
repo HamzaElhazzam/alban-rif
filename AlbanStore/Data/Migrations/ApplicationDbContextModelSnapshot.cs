@@ -17,7 +17,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212175424_ManagerGovernoratesAndGuestOrders";
+    public override string LastMigrationId => "20261222223122_HeroSlides";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -136,6 +136,57 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Categories");
+            });
+
+        modelBuilder.Entity("AlbanStore.Data.HeroSlide", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("ButtonText")
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<bool>("ImageAsBackground")
+                    .HasColumnType("bit");
+
+                b.Property<string>("ImageUrl")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<string>("LinkUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("int");
+
+                b.Property<string>("Subtitle")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<string>("Theme")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.HasKey("Id");
+
+                b.ToTable("HeroSlides");
             });
 
         modelBuilder.Entity("AlbanStore.Data.ManagerGovernorate", b =>

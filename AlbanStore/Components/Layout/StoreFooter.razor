@@ -1,4 +1,4 @@
-@inject IDbContextFactory<ApplicationDbContext> DbFactory
+﻿@inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject StoreSettings Store
 
 <footer class="store-footer">
@@ -6,7 +6,7 @@
         <div class="row g-4">
             <div class="col-md-4">
                 <div class="brand mb-2">
-                    <img src="/img/logo.svg" alt="" width="40" height="40" />
+                    <span class="logo-mark" style="--s:46px" role="img" aria-label="@Store.Name"></span>
                     <span>@Store.Name</span>
                 </div>
                 <p class="small opacity-75">منتجات ألبان طبيعية 100% تصلك حتى باب البيت.</p>

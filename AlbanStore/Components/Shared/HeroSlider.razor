@@ -1,0 +1,113 @@
+@implements IDisposable
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<section class="hs" role="region" aria-roledescription="carousel" aria-label="العروض"
+         @onmouseenter="() => paused = true" @onmouseleave="() => paused = false"
+         @onfocusin="() => paused = true" @onfocusout="() => paused = false"
+         @ontouchstart="TouchStart" @ontouchend="TouchEnd">
+    <div class="hs-track">
+        @for (var i = 0; i < slides.Count; i++)
+        {
+            var s = slides[i];
+            var active = i == index;
+            var bg = s.ImageAsBackground && !string.IsNullOrEmpty(s.ImageUrl);
+            <div class="hs-slide theme-@s.Theme @(active ? "active" : "") @(bg ? "has-bg" : "")"
+                 style="@(bg ? $"background-image: linear-gradient(90deg, rgba(0,0,0,.62), rgba(0,0,0,.12)), url('{s.ImageUrl}')" : "")"
+                 aria-hidden="@(active ? "false" : "true")" aria-label="@($"{i + 1} / {slides.Count}")">
+                <div class="container hs-inner">
+                    <div class="hs-text">
+                        <h2 class="hs-title">@s.Title</h2>
+                        @if (!string.IsNullOrWhiteSpace(s.Subtitle)) { <p class="hs-sub">@s.Subtitle</p> }
+                        @if (!string.IsNullOrWhiteSpace(s.ButtonText) && !string.IsNullOrWhiteSpace(s.LinkUrl) && HeroSlide.IsSafeLink(s.LinkUrl))
+                        {
+                            <a class="btn btn-light btn-lg fw-bold hs-btn" href="@s.LinkUrl" tabindex="@(active ? 0 : -1)">@s.ButtonText</a>
+                        }
+                    </div>
+                    @if (!bg && !string.IsNullOrEmpty(s.ImageUrl))
+                    {
+                        <img class="hs-img" src="@s.ImageUrl" alt="" loading="@(i == 0 ? "eager" : "lazy")" />
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (slides.Count > 1)
+    {
+        <button type="button" class="hs-arrow hs-prev" aria-label="السابق" @onclick="Prev">›</button>
+        <button type="button" class="hs-arrow hs-next" aria-label="التالي" @onclick="Next">‹</button>
+        <div class="hs-dots">
+            @for (var i = 0; i < slides.Count; i++)
+            {
+                var go = i;
+                <button type="button" class="hs-dot @(i == index ? "on" : "")" aria-label="@($"الشريحة {i + 1}")" @onclick="() => GoTo(go)"></button>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private List<HeroSlide> slides = [];
+    private int index;
+    private bool paused;
+    private DateTime lastChange = DateTime.UtcNow;
+    private double touchX;
+    private CancellationTokenSource? cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        slides = await db.HeroSlides.AsNoTracking().Where(s => s.IsActive)
+            .OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
+
+        // The staff may have hidden or deleted every slide: the site must never show an empty banner.
+        if (slides.Count == 0)
+            slides.Add(new HeroSlide
+            {
+                Theme = "green", ImageUrl = "/img/hero.svg",
+                Title = "طعم طبيعي... من المزرعة إلى بيتك",
+                Subtitle = "زبدة وسمن بلدي وأجبان طبيعية 100%. اطلب الآن واجمع النقاط مع كل طلب واحصل على هدايا مجانية 🎁",
+                ButtonText = "اكتشف العروض", LinkUrl = "/collections/special"
+            });
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender || slides.Count < 2) return;
+        cts = new CancellationTokenSource();
+        _ = AutoPlay(cts.Token);
+    }
+
+    private async Task AutoPlay(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                // Move on 6 s after the last change (manual clicks restart the clock); stand still while hovered.
+                if (paused || DateTime.UtcNow - lastChange < TimeSpan.FromSeconds(6)) continue;
+                await InvokeAsync(() => { Show((index + 1) % slides.Count); StateHasChanged(); });
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void Show(int i) { index = i; lastChange = DateTime.UtcNow; }
+    private void Next() => Show((index + 1) % slides.Count);
+    private void Prev() => Show((index - 1 + slides.Count) % slides.Count);
+    private void GoTo(int i) => Show(i);
+
+    private void TouchStart(TouchEventArgs e) => touchX = e.ChangedTouches.Length > 0 ? e.ChangedTouches[0].ClientX : 0;
+
+    private void TouchEnd(TouchEventArgs e)
+    {
+        if (slides.Count < 2 || e.ChangedTouches.Length == 0) return;
+        var dx = e.ChangedTouches[0].ClientX - touchX;
+        if (Math.Abs(dx) < 50) return;
+        // The site is right-to-left: swiping to the right turns to the next slide.
+        if (dx > 0) Next(); else Prev();
+    }
+
+    public void Dispose() { cts?.Cancel(); cts?.Dispose(); }
+}

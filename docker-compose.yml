@@ -1,0 +1,66 @@
+# Production stack: the site + SQL Server + Caddy (automatic HTTPS).
+# Everything secret comes from the .env file next to this one (see .env.example); never commit .env.
+name: alban
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express            # free edition (10 GB per database, plenty for a shop)
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - dbdata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  app:
+    image: ${APP_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: "Server=db;Database=AlbanStoreDb;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      # First/only admin login. Needs a strong password; the app refuses to start with the development one.
+      SeedAccounts__OwnerEmail: ${OWNER_EMAIL}
+      SeedAccounts__OwnerPassword: ${OWNER_PASSWORD}
+      Seed__DemoData: "false"
+      Store__WhatsApp: ${STORE_WHATSAPP:-}
+      Store__Phone: ${STORE_PHONE:-}
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Authentication__Facebook__AppId: ${FACEBOOK_APP_ID:-}
+      Authentication__Facebook__AppSecret: ${FACEBOOK_APP_SECRET:-}
+      Anthropic__ApiKey: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - uploads:/app/wwwroot/uploads
+      - keys:/keys
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  dbdata:
+  uploads:
+  keys:
+  caddy_data:
+  caddy_config:

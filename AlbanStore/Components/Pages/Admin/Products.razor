@@ -67,12 +67,28 @@
     </div>
 }
 
+<div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+    <select class="form-select" style="max-width:260px" @bind="filterCategoryId">
+        <option value="0">كل الأقسام (@products.Count)</option>
+        @foreach (var c in categories)
+        {
+            <option value="@c.Id">@c.Name (@products.Count(p => p.CategoryId == c.Id))</option>
+        }
+    </select>
+    <input class="form-control" style="max-width:260px" placeholder="🔍 بحث بالاسم..." @bind="search" @bind:event="oninput" />
+    @if (filterCategoryId != 0 || !string.IsNullOrWhiteSpace(search))
+    {
+        <button class="btn btn-sm btn-outline-secondary" @onclick="ClearFilters">مسح الفلتر</button>
+        <span class="small text-muted">@Shown.Count() منتج</span>
+    }
+</div>
+
 <div class="card-soft p-0">
     <div class="table-responsive">
         <table class="table align-middle m-0">
             <thead><tr><th></th><th>المنتج</th><th>القسم</th><th>السعر</th><th>الحالة</th><th></th></tr></thead>
             <tbody>
-                @foreach (var p in products)
+                @foreach (var p in Shown)
                 {
                     <tr class="@(p.IsActive ? "" : "opacity-50")">
                         <td><img src="@(p.ImageUrl ?? "/img/butter.svg")" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:8px" /></td>
@@ -97,6 +113,14 @@
     private List<Category> categories = [];
     private ProductForm? edit;
     private string? uploadError;
+    private int filterCategoryId;
+    private string? search;
+
+    private IEnumerable<Product> Shown => products
+        .Where(p => filterCategoryId == 0 || p.CategoryId == filterCategoryId)
+        .Where(p => string.IsNullOrWhiteSpace(search) || p.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private void ClearFilters() { filterCategoryId = 0; search = null; }
 
     protected override async Task OnInitializedAsync() => await Load();
 

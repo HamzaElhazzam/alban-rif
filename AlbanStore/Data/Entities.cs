@@ -151,6 +151,31 @@ public class ManagerGovernorate
     [MaxLength(50)] public string Governorate { get; set; } = "";
 }
 
+/// <summary>A slide of the home page banner. Owner and managers create, reorder, hide and delete them in the admin.</summary>
+public class HeroSlide
+{
+    public int Id { get; set; }
+    [MaxLength(200)] public string Title { get; set; } = "";
+    [MaxLength(500)] public string? Subtitle { get; set; }
+    [MaxLength(60)] public string? ButtonText { get; set; }
+    /// <summary>Where the button goes: a site path ("/collections/special") or a full https:// address.</summary>
+    [MaxLength(300)] public string? LinkUrl { get; set; }
+    [MaxLength(500)] public string? ImageUrl { get; set; }
+    /// <summary>True: the picture fills the whole slide behind the text. False: it is shown beside the text.</summary>
+    public bool ImageAsBackground { get; set; }
+    /// <summary>Colour preset when there is no background picture: green, gold, dark or blue.</summary>
+    [MaxLength(20)] public string Theme { get; set; } = "green";
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Only site paths and http(s) links are accepted (never "javascript:").</summary>
+    public static bool IsSafeLink(string? url) =>
+        string.IsNullOrWhiteSpace(url)
+        || (url.StartsWith('/') && !url.StartsWith("//") && !url.Contains('\\'))
+        || Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
+}
+
 public class Review
 {
     public int Id { get; set; }

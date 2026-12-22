@@ -4,31 +4,13 @@
 
 <PageTitle>@Store.Name - منتجات ألبان طبيعية</PageTitle>
 
-<section class="hero">
-    <div class="container">
-        <div class="hero-inner">
-            <div class="hero-text">
-                <h1>طعم طبيعي... من المزرعة إلى بيتك</h1>
-                <p>زبدة وسمن بلدي وأجبان طبيعية 100%. اطلب الآن واجمع النقاط مع كل طلب واحصل على هدايا مجانية 🎁</p>
-                <div class="d-flex gap-2 flex-wrap">
-                    <a class="btn btn-light btn-lg fw-bold" href="/collections/special">اكتشف العروض</a>
-                    <AuthorizeView>
-                        <NotAuthorized>
-                            <a class="btn btn-outline-light btn-lg" href="Account/Register">أنشئ حسابك</a>
-                        </NotAuthorized>
-                    </AuthorizeView>
-                </div>
-            </div>
-            <img class="hero-img" src="/img/hero.svg" alt="" />
-        </div>
-    </div>
-</section>
+<HeroSlider />
 
 <div class="container">
     <section class="feature-strip">
-        <div><span>⭐</span><b>نقطة مع كل طلب</b><small>@Store.RewardThreshold نقاط = هدية مجانية</small></div>
-        <div><span>🚚</span><b>توصيل لباب البيت</b><small>نتصل بك لتأكيد الطلب</small></div>
-        <div><span>💬</span><b>دعم مباشر</b><small>افتح تذكرة وتحدث مع فريقنا</small></div>
+        <div class="reveal"><span>⭐</span><b>نقطة مع كل طلب</b><small>@Store.RewardThreshold نقاط = هدية مجانية</small></div>
+        <div class="reveal" style="--d:.1s"><span>🚚</span><b>توصيل لباب البيت</b><small>نتصل بك لتأكيد الطلب</small></div>
+        <div class="reveal" style="--d:.2s"><span>💬</span><b>دعم مباشر</b><small>افتح تذكرة وتحدث مع فريقنا</small></div>
     </section>
 
     @foreach (var c in categories)
@@ -41,7 +23,7 @@
 
     @if (reviews.Count > 0)
     {
-        <section class="product-section">
+        <section class="product-section reveal">
             <div class="section-head">
                 <h2>آراء العملاء</h2>
             </div>

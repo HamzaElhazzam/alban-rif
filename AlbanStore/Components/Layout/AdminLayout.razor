@@ -7,7 +7,7 @@
 <div class="admin-shell">
     <aside class="admin-side @(sideOpen ? "open" : "")">
         <a class="brand" href="/">
-            <img src="/img/logo.svg" alt="" width="36" height="36" />
+            <span class="logo-mark" style="--s:40px" role="img" aria-label="@Store.Name"></span>
             <span>@Store.Name</span>
         </a>
         <AuthorizeView>
@@ -19,6 +19,7 @@
                 <NavLink href="/admin" Match="NavLinkMatch.All">📊 الرئيسية</NavLink>
                 <NavLink href="/admin/orders">📦 الطلبات @if (pendingOrders > 0) { <span class="pill">@pendingOrders</span> }</NavLink>
                 <NavLink href="/admin/tickets">🎫 التذاكر @if (openTickets > 0) { <span class="pill">@openTickets</span> }</NavLink>
+                <NavLink href="/admin/slides">🖼️ السلايدر</NavLink>
                 @if (context.User.IsOwner())
                 {
                     <NavLink href="/admin/rewards">🎁 المكافآت @if (rewardReady > 0) { <span class="pill">@rewardReady</span> }</NavLink>
@@ -40,6 +41,9 @@
             <button class="btn btn-sm btn-outline-secondary d-lg-none" @onclick="() => sideOpen = !sideOpen">☰</button>
             <span class="text-muted small">لوحة التحكم</span>
             <a href="/notifications" class="ms-auto small">🔔 إشعاراتي</a>
+            <button type="button" class="icon-btn theme-toggle" onclick="albanToggleTheme()" title="الوضع الداكن / الفاتح" aria-label="تبديل الوضع الداكن">
+                <span class="moon">🌙</span><span class="sun">☀️</span>
+            </button>
         </div>
         <div class="admin-content">
             @Body

@@ -1,0 +1,65 @@
+﻿@inject ChatBotService Bot
+@inject StoreSettings Store
+
+<div class="bw">
+    @if (open)
+    {
+        <div class="bw-box" role="dialog" aria-label="المساعد">
+            <div class="bw-head">
+                <span>🤖 مساعد @Store.Name</span>
+                <button type="button" class="bw-x" @onclick="() => open = false" aria-label="إغلاق">✕</button>
+            </div>
+            <div class="bw-body">
+                @foreach (var t in turns)
+                {
+                    <div class="bw-msg @(t.FromBot ? "bot" : "me")">@t.Text</div>
+                }
+                @if (busy) { <div class="bw-msg bot">...</div> }
+                @if (showWhatsApp)
+                {
+                    <a class="btn btn-success btn-sm mt-1" href="https://wa.me/@Store.WhatsApp" target="_blank" rel="noopener">💬 تواصل معنا عبر واتساب</a>
+                }
+            </div>
+            <form class="bw-form" @onsubmit="Send" @onsubmit:preventDefault>
+                <input @bind="input" @bind:event="oninput" maxlength="300" placeholder="اسأل عن الأسعار أو المنتجات..." autocomplete="off" />
+                <button type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(input))">إرسال</button>
+            </form>
+        </div>
+    }
+    <button type="button" class="bw-fab" @onclick="Toggle" title="اسأل المساعد" aria-label="اسأل المساعد">💬</button>
+</div>
+
+@code {
+    private const int MaxQuestions = 30; // per open page: keeps the AI cost bounded
+    private readonly List<ChatBotService.Turn> turns = [];
+    private bool open, busy, showWhatsApp;
+    private string input = "";
+    private int asked;
+
+    private void Toggle()
+    {
+        open = !open;
+        if (open && turns.Count == 0)
+            turns.Add(new(true, "مرحباً 👋 أنا مساعد المتجر. اسألني عن الأسعار والمنتجات والعروض."));
+    }
+
+    private async Task Send()
+    {
+        var text = input.Trim();
+        if (text.Length == 0 || busy) return;
+        input = "";
+        turns.Add(new(false, text));
+        if (++asked > MaxQuestions)
+        {
+            turns.Add(new(true, "وصلت للحد الأقصى من الأسئلة هنا 🙏 تواصل معنا عبر واتساب."));
+            showWhatsApp = true;
+            return;
+        }
+        busy = true;
+        StateHasChanged();
+        var reply = await Bot.AskAsync(turns);
+        turns.Add(new(true, reply.Text));
+        if (reply.NeedsHuman) showWhatsApp = true;
+        busy = false;
+    }
+}

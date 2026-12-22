@@ -22,10 +22,26 @@ public static class DbSeeder
                 await roleManager.CreateAsync(new IdentityRole(role));
         }
 
+        var env = sp.GetRequiredService<IHostEnvironment>();
+        // Demo data (test manager/customer, demo products, fake reviews) only in development unless Seed:DemoData says otherwise.
+        var demo = config.GetValue<bool?>("Seed:DemoData") ?? env.IsDevelopment();
+
         var accounts = config.GetSection("SeedAccounts");
+        if (!env.IsDevelopment())
+        {
+            // The development owner login is public (it is in the repository): never accept it on a real server.
+            var ownerPassword = accounts["OwnerPassword"];
+            if (string.IsNullOrWhiteSpace(accounts["OwnerEmail"]) || string.IsNullOrWhiteSpace(ownerPassword)
+                || ownerPassword == "Owner@12345" || accounts["OwnerEmail"] == "owner@alban.local")
+                throw new InvalidOperationException(
+                    "Production needs its own owner login: set SeedAccounts__OwnerEmail and SeedAccounts__OwnerPassword (a strong password).");
+        }
         await EnsureUserAsync(userManager, accounts["OwnerEmail"], accounts["OwnerPassword"], "صاحب المتجر", "0600000001", Roles.Owner);
-        await EnsureUserAsync(userManager, accounts["ManagerEmail"], accounts["ManagerPassword"], "مدير القاهرة", "0600000002", Roles.Manager, managedGovernorate: "القاهرة");
-        await EnsureUserAsync(userManager, accounts["CustomerEmail"], accounts["CustomerPassword"], "عميل تجريبي", "0600000003", Roles.Customer);
+        if (demo)
+        {
+            await EnsureUserAsync(userManager, accounts["ManagerEmail"], accounts["ManagerPassword"], "مدير القاهرة", "0600000002", Roles.Manager, managedGovernorate: "القاهرة");
+            await EnsureUserAsync(userManager, accounts["CustomerEmail"], accounts["CustomerPassword"], "عميل تجريبي", "0600000003", Roles.Customer);
+        }
 
         if (!await db.Categories.AnyAsync())
         {
@@ -35,6 +51,9 @@ public static class DbSeeder
             var special = new Category { Name = "عروض حصرية", Slug = "special", SortOrder = 4 };
             db.Categories.AddRange(butter, ghee, other, special);
 
+            // Demo products and fake reviews exist only for development: a real shop must never show them.
+            if (demo)
+            {
             var offerEnd = DateTime.UtcNow.AddDays(3);
             db.Products.AddRange(
                 P("زبدة بلدية طبيعية 1 كغ", 120, null, "/img/butter.svg", other, "زبدة طبيعية 100% من حليب طازج."),
@@ -64,6 +83,51 @@ public static class DbSeeder
                 new Review { AuthorName = "خديجة", Content = "أفضل زبدة جربتها، أنصح بها 💯" },
                 new Review { AuthorName = "أمين", Content = "خدمة عملاء محترمة وتجاوب سريع." },
                 new Review { AuthorName = "نادية", Content = "السمن البلدي رائع، سأطلب مرة أخرى 🌿" }
+            );
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // Default home banner slides (only when there is none yet: after that the staff manages them in the admin).
+        if (!await db.HeroSlides.AnyAsync())
+        {
+            db.HeroSlides.AddRange(
+                new HeroSlide { SortOrder = 1, Theme = "green", ImageUrl = "/img/hero.svg",
+                    Title = "طعم طبيعي... من المزرعة إلى بيتك",
+                    Subtitle = "زبدة وسمن بلدي وأجبان طبيعية 100%. اطلب الآن واجمع النقاط مع كل طلب واحصل على هدايا مجانية 🎁",
+                    ButtonText = "اكتشف العروض", LinkUrl = "/collections/special" },
+                new HeroSlide { SortOrder = 2, Theme = "gold", ImageUrl = "/img/hero.svg",
+                    Title = "عروض الزبدة بأسعار مميزة",
+                    Subtitle = "كراتين وعبوات توفير للعائلات والمحلات، والكمية محدودة.",
+                    ButtonText = "تسوق الزبدة", LinkUrl = "/collections/butter-offer" },
+                new HeroSlide { SortOrder = 3, Theme = "dark",
+                    Title = "10 نقاط = هدية مجانية",
+                    Subtitle = "كل طلب مؤكد يمنحك نقطة. سجّل حسابك وابدأ بجمع النقاط اليوم.",
+                    ButtonText = "أنشئ حسابك", LinkUrl = "/Account/Register" });
+            await db.SaveChangesAsync();
+        }
+
+        // "فيوتشر" section (menu item between "منتجاتنا" and "عروض حصرية"). Added once, also on existing databases;
+        // after that the owner manages it from the admin (prices, stock, images).
+        if (!await db.Categories.AnyAsync(c => c.Slug == "future"))
+        {
+            var special = await db.Categories.FirstOrDefaultAsync(c => c.Slug == "special");
+            if (special is not null && special.SortOrder <= 4) special.SortOrder = 5;
+            var future = new Category { Name = "فيوتشر", Slug = "future", SortOrder = 4 };
+            db.Categories.Add(future);
+
+            // Prices were not given yet: price 0 and "out of stock" so nobody can order them by mistake.
+            // The owner sets the real prices in Admin → المنتجات and switches them to "available".
+            const string desc = "طبيعي 100%.";
+            db.Products.AddRange(
+                P("بلوك اخضر 5 كيلو طبيعي 100% بقري", 0, null, "/img/butter.svg", future, desc, inStock: false),
+                P("بلوك اخضر 5 كيلو طبيعي 100% جاموسي", 0, null, "/img/butter.svg", future, desc, inStock: false),
+                P("بلوك اخضر 10 كيلو طبيعي 100% بقري", 0, null, "/img/butter.svg", future, desc, inStock: false),
+                P("بلوك اخضر 10 كيلو طبيعي 100% جاموسي", 0, null, "/img/butter.svg", future, desc, inStock: false),
+                P("بلوك اسود 5 كيلو طبيعي (حسب الدسم) بقري", 0, null, "/img/butter.svg", future, desc, inStock: false),
+                P("بلوك اسود 5 كيلو طبيعي (حسب الدسم) جاموسي", 0, null, "/img/butter.svg", future, desc, inStock: false),
+                P("بلوك اسود 10 كيلو طبيعي (حسب الدسم) بقري", 0, null, "/img/butter.svg", future, desc, inStock: false),
+                P("بلوك اسود 10 كيلو طبيعي (حسب الدسم) جاموسي", 0, null, "/img/butter.svg", future, desc, inStock: false)
             );
             await db.SaveChangesAsync();
         }

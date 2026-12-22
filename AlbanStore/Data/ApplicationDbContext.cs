@@ -15,6 +15,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<ManagerGovernorate> ManagerGovernorates => Set<ManagerGovernorate>();
+    public DbSet<HeroSlide> HeroSlides => Set<HeroSlide>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

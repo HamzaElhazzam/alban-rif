@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject CartService Cart
 @inject NotificationService Notifications
@@ -9,7 +9,7 @@
 <header class="store-header">
     <div class="container header-top">
         <a class="brand" href="/">
-            <img src="/img/logo.svg" alt="" width="46" height="46" />
+            <span class="logo-mark" style="--s:50px" role="img" aria-label="@Store.Name"></span>
             <span>@Store.Name</span>
         </a>
 
@@ -21,6 +21,9 @@
         </form>
 
         <div class="header-actions">
+            <button type="button" class="icon-btn theme-toggle" onclick="albanToggleTheme()" title="الوضع الداكن / الفاتح" aria-label="تبديل الوضع الداكن">
+                <span class="moon">🌙</span><span class="sun">☀️</span>
+            </button>
             <AuthorizeView>
                 <Authorized>
                     <a class="icon-btn" href="/notifications" title="الإشعارات">
@@ -32,7 +35,8 @@
 
             <a class="icon-btn" href="/cart" title="السلة">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l-1 13H7L6 7Z" /><path d="M9 7a3 3 0 0 1 6 0" /></svg>
-                @if (Cart.Count > 0) { <span class="count">@Cart.Count</span> }
+                @* @key re-creates the badge when the number changes, which replays its "pop" animation *@
+                @if (Cart.Count > 0) { <span class="count" @key="Cart.Count">@Cart.Count</span> }
             </a>
 
             <AuthorizeView>

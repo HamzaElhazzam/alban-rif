@@ -1,8 +1,8 @@
-namespace AlbanStore.Services;
+﻿namespace AlbanStore.Services;
 
 public class StoreSettings
 {
-    public string Name { get; set; } = "ألبان الريف";
+    public string Name { get; set; } = "مصنع زبدة الريف";
     public string Currency { get; set; } = "د.م";
     public string WhatsApp { get; set; } = "";
     public string Phone { get; set; } = "";

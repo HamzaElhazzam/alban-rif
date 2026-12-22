@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using AlbanStore.Components;
@@ -100,8 +102,26 @@ builder.Services.AddScoped<PointsService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<TicketService>();
 builder.Services.AddScoped<CartService>();
+builder.Services.AddScoped<ChatBotService>();
+builder.Services.AddHttpClient("anthropic", c => c.Timeout = TimeSpan.FromSeconds(40));
+
+// Behind the reverse proxy (Caddy) the site is reached over https: trust its X-Forwarded-* headers, otherwise the
+// Google/Facebook redirect addresses would be built with http:// and the login would fail.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    // The proxy is a container on the private docker network, not a fixed address.
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
+// Keep the cookie/antiforgery keys on disk (a docker volume) so a redeploy does not log every customer out.
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    builder.Services.AddDataProtection().SetApplicationName("AlbanStore").PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 // Create/upgrade the database and seed roles, accounts and demo products.
 await DbSeeder.SeedAsync(app.Services);
@@ -127,5 +147,12 @@ app.MapRazorComponents<App>()
 
 // Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
+
+// Used by the deploy script to know the new version is up (also checks the database answers).
+app.MapGet("/healthz", async (IDbContextFactory<ApplicationDbContext> f) =>
+{
+    await using var db = await f.CreateDbContextAsync();
+    return await db.Database.CanConnectAsync() ? Results.Ok("ok") : Results.StatusCode(503);
+}).AllowAnonymous().DisableAntiforgery();
 
 app.Run();
